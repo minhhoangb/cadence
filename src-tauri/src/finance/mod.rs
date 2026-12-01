@@ -1,20 +1,46 @@
 mod budget;
 mod cashflow;
+mod connection_validation;
 mod debts;
 mod exchange;
 mod goals;
 mod ledger;
 mod ledger_validation;
+mod market;
+#[cfg(test)]
+mod market_tests;
 mod money;
 mod portfolio;
+#[cfg(debug_assertions)]
+pub mod qa;
 mod real_income;
+mod relay_client;
 mod reports;
+mod secrets;
 mod storage;
+pub mod telegram_sync;
+#[cfg(test)]
+mod telegram_tests;
+pub mod workers;
+fn database_path(app: &tauri::AppHandle) -> Result<std::path::PathBuf, FinanceError> {
+    #[cfg(debug_assertions)]
+    if qa::enabled() {
+        return qa::database_path();
+    }
+    Ok(app
+        .path()
+        .app_data_dir()
+        .map_err(|_| FinanceError::new("storage_error", "Could not locate Finance storage."))?
+        .join("finance/finance.sqlite3"))
+}
 
 use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::{path::Path, sync::Mutex};
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
 use tauri::{Emitter, Manager};
 
 #[derive(Debug, Serialize)]
@@ -96,15 +122,30 @@ struct ReceiptQuery {
 
 pub struct FinanceService {
     database: Mutex<storage::Database>,
+    sync_gate: Mutex<()>,
+    secrets: secrets::SecretStore,
 }
 impl FinanceService {
     pub fn open(path: &Path) -> Result<Self, FinanceError> {
         Ok(Self {
             database: Mutex::new(storage::Database::open(path)?),
+            sync_gate: Mutex::new(()),
+            secrets: secrets::SecretStore::new(if path == Path::new(":memory:") {
+                std::env::temp_dir().join(format!(
+                    "cadence-qa-secrets-{}",
+                    &storage::new_epoch()?[..16]
+                ))
+            } else {
+                path.parent().unwrap_or(Path::new(".")).join("credentials")
+            }),
         })
     }
 
     pub fn query(&self, request: QueryRequest) -> Result<Value, FinanceError> {
+        if request.method == "finance.quotes.refresh" {
+            let _: EmptyParams = params(request.params)?;
+            return market::refresh(self);
+        }
         let db = self
             .database
             .lock()
@@ -117,12 +158,21 @@ impl FinanceService {
         let result = match request.method.as_str() {
             "finance.status" => {
                 let _: EmptyParams = params(request.params)?;
-                json!({"schemaVersion":7,"currency":"VND","storageReady":true,"businessDate":cashflow::today()})
+                json!({"schemaVersion":8,"currency":"VND","storageReady":true,"businessDate":cashflow::today()})
             }
             "finance.settings.get" => {
                 let _: EmptyParams = params(request.params)?;
                 goals::settings(&tx)?
             }
+            "finance.market.get" => {
+                let _: EmptyParams = params(request.params)?;
+                market::query(&tx)?
+            }
+            "finance.telegram.status" => {
+                let _: EmptyParams = params(request.params)?;
+                telegram_sync::status(&tx)?
+            }
+            "finance.sources.lookupItem" => telegram_sync::lookup(&tx, request.params)?,
             "finance.overview" | "finance.goals.preview" | "finance.goals.history" => {
                 goals::query(&tx, &request.method, request.params)?
             }
@@ -173,6 +223,15 @@ impl FinanceService {
     }
 
     pub fn mutate(&self, request: MutationRequest) -> Result<Value, FinanceError> {
+        let _restore_gate = if request.method == "finance.backup.restore" {
+            Some(
+                self.sync_gate
+                    .lock()
+                    .map_err(|_| relay_client::failure("storage_error"))?,
+            )
+        } else {
+            None
+        };
         let mut db = self
             .database
             .lock()
@@ -180,7 +239,18 @@ impl FinanceService {
         if request.method.starts_with("finance.backup.") {
             return db.backup_mutate(&request);
         }
+        let fenced: bool = db.connection.query_row(
+            "SELECT writer_fenced FROM relay_state WHERE id=1",
+            [],
+            |r| r.get(0),
+        )?;
+        if fenced {
+            return Err(FinanceError::new("writer_handed_off","This desktop writer was handed off. Reconcile an authorized writer handoff before changing Finance."));
+        }
         db.mutate(&request, |tx| match request.method.as_str() {
+            method if method.starts_with("finance.market.") => {
+                market::mutate(tx, method, request.params.clone())
+            }
             "finance.settings.update" | "finance.goals.save" | "finance.onboarding.save" => {
                 goals::mutate(tx, &request.method, request.params.clone())
             }
@@ -205,8 +275,48 @@ impl FinanceService {
     }
 }
 
+#[tauri::command]
+pub async fn finance_connect(
+    app: tauri::AppHandle,
+    action: String,
+    params: Value,
+    expected_database_epoch: String,
+) -> Value {
+    match tauri::async_runtime::spawn_blocking(move || {
+        response(with_service(&app, |s| {
+            let _gate = s
+                .sync_gate
+                .lock()
+                .map_err(|_| relay_client::failure("storage_error"))?;
+            {
+                let db = s
+                    .database
+                    .lock()
+                    .map_err(|_| relay_client::failure("storage_error"))?;
+                if storage::metadata(&db.connection)?.database_epoch != expected_database_epoch {
+                    return Err(relay_client::failure("stale_database_epoch"));
+                }
+            }
+            let result = telegram_sync::action(s, &action, params)?;
+            let db = s
+                .database
+                .lock()
+                .map_err(|_| relay_client::failure("storage_error"))?;
+            Ok(storage::envelope(
+                &storage::metadata(&db.connection)?,
+                result,
+            ))
+        }))
+    })
+    .await
+    {
+        Ok(v) => v,
+        Err(_) => response(Err(relay_client::failure("outcome_unknown"))),
+    }
+}
+
 #[derive(Default)]
-pub struct FinanceState(Mutex<Option<FinanceService>>);
+pub struct FinanceState(Mutex<Option<Arc<FinanceService>>>);
 fn with_service(
     app: &tauri::AppHandle,
     run: impl FnOnce(&FinanceService) -> Result<Value, FinanceError>,
@@ -217,15 +327,12 @@ fn with_service(
         .lock()
         .map_err(|_| FinanceError::new("storage_error", "Finance service is unavailable."))?;
     if service.is_none() {
-        let path = app
-            .path()
-            .app_data_dir()
-            .map_err(|_| FinanceError::new("storage_error", "Could not locate Finance storage."))?
-            .join("finance")
-            .join("finance.sqlite3");
-        *service = Some(FinanceService::open(&path)?);
+        let path = database_path(app)?;
+        *service = Some(Arc::new(FinanceService::open(&path)?));
     }
-    run(service.as_ref().unwrap())
+    let owned = service.as_ref().unwrap().clone();
+    drop(service);
+    run(&owned)
 }
 fn response(result: Result<Value, FinanceError>) -> Value {
     result.unwrap_or_else(|error| json!({"ok":false,"error":error}))
@@ -234,7 +341,10 @@ fn response(result: Result<Value, FinanceError>) -> Value {
 #[tauri::command]
 pub async fn finance_query(app: tauri::AppHandle, request: QueryRequest) -> Value {
     match tauri::async_runtime::spawn_blocking(move || {
-        response(with_service(&app, |service| service.query(request)))
+        let refresh=request.method=="finance.quotes.refresh";
+        let result=with_service(&app, |service| service.query(request));
+        if refresh{if let Ok(ref r)=result{let _=app.emit("finance-changed",json!({"databaseEpoch":r["databaseEpoch"],"financeRevision":r["financeRevision"],"marketRevision":r["marketRevision"],"affectedScopes":["portfolio","overview","reports","settings"]}));}}
+        response(result)
     })
     .await
     {

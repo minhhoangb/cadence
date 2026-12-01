@@ -413,7 +413,7 @@ fn debts_v5_migration_backup_and_reopen() {
         assert_eq!(meta["databaseEpoch"], epoch);
         assert_eq!(meta["financeRevision"], 42);
         assert_eq!(meta["marketRevision"], 3);
-        assert_eq!(meta["result"]["schemaVersion"], 7);
+        assert_eq!(meta["result"]["schemaVersion"], 8);
         id = create(&s, "opening", "1000000", "0", "pmt");
     }
     {

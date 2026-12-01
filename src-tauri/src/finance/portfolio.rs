@@ -583,12 +583,14 @@ pub fn value_portfolio(c: &Connection, at: &str) -> Result<Value, FinanceError> 
         Decimal::ZERO,
         Decimal::ZERO,
     );
-    let (mut missing, mut eligible_missing, mut carried) = (0, 0, 0);
+    let (mut missing, mut eligible_missing, mut carried, mut stale, mut automatic) =
+        (0, 0, 0, 0, 0);
     let mut oldest: Option<String> = None;
     for a in catalog(c)? {
         let id = a["id"].as_str().unwrap();
         let p = replay_position(&events(c, id, at)?)?;
         let quote = quote(c, id, at)?;
+        let market_evidence = super::market::evidence(c, id, at)?;
         let mut status = "empty";
         let val = if p.quantity == Decimal::ZERO {
             Some(Decimal::ZERO)
@@ -604,6 +606,20 @@ pub fn value_portfolio(c: &Connection, at: &str) -> Result<Value, FinanceError> 
                 carried += 1;
                 "carry_forward"
             };
+            if let Some(e) = &market_evidence {
+                status = if e["asOf"].as_i64().unwrap_or(0) < chrono::Utc::now().timestamp() - 900
+                    || e["fxAsOf"].as_str().unwrap_or("") < at
+                {
+                    "stale"
+                } else {
+                    "automatic"
+                };
+                if status == "stale" {
+                    stale += 1
+                } else {
+                    automatic += 1
+                }
+            }
             if oldest.as_ref().is_none_or(|d| q.date < *d) {
                 oldest = Some(q.date.clone());
             }
@@ -658,6 +674,7 @@ pub fn value_portfolio(c: &Connection, at: &str) -> Result<Value, FinanceError> 
         row["investedFromCash"] = json!(money(p.invested)?);
         row["valuationStatus"] = json!(status);
         row["quote"] = json!(quote);
+        row["marketEvidence"] = json!(market_evidence);
         row["estimatedInterest"] = json!(estimated_interest);
         positions.push(row);
     }
@@ -669,7 +686,7 @@ pub fn value_portfolio(c: &Connection, at: &str) -> Result<Value, FinanceError> 
     let cash = cashflow::money_string(cash)?;
     let total = add(parse_decimal(&cash)?, market)?;
     let debt = super::debts::total(c, at)?;
-    let mut result = json!({"asOf":at,"positions":positions,"summary":{"cash":cash,"marketValue":money(market)?,"recordedAssets":money(total)?,"eligibleMarketValue":money(eligible)?,"missingValuations":missing,"carryForwardCount":carried,"oldestQuoteDate":oldest,"valuationStatus":if missing>0{"partial"}else if carried>0{"carry_forward"}else{"manual"},"netInvestmentFunding":money(net_funding)?,"missingEligibleValuations":eligible_missing,"totalStatus":if missing>0{"partial"}else{"valued"},"bookCost":money(cost)?,"realizedNet":money(realized)?,"distributions":money(distributions)?,"feesAndTaxes":money(fees)?,"contributions":money(capital)?,"investedFromCash":money(funding)?,"unrealized":if missing>0{None}else{Some(money(add(market,-cost)?)?)},"totalInvestmentResult":if missing>0{None}else{Some(money(add(add(add(market,-cost)?,realized)?,distributions)?)?)}}});
+    let mut result = json!({"asOf":at,"positions":positions,"summary":{"cash":cash,"marketValue":money(market)?,"recordedAssets":money(total)?,"eligibleMarketValue":money(eligible)?,"missingValuations":missing,"carryForwardCount":carried,"oldestQuoteDate":oldest,"staleCount":stale,"automaticCount":automatic,"valuationStatus":if missing>0{"partial"}else if stale>0{"stale"}else if automatic>0{"automatic"}else if carried>0{"carry_forward"}else{"manual"},"netInvestmentFunding":money(net_funding)?,"missingEligibleValuations":eligible_missing,"totalStatus":if missing>0{"partial"}else{"valued"},"bookCost":money(cost)?,"realizedNet":money(realized)?,"distributions":money(distributions)?,"feesAndTaxes":money(fees)?,"contributions":money(capital)?,"investedFromCash":money(funding)?,"unrealized":if missing>0{None}else{Some(money(add(market,-cost)?)?)},"totalInvestmentResult":if missing>0{None}else{Some(money(add(add(add(market,-cost)?,realized)?,distributions)?)?)}}});
     result["summary"]["totalDebt"] = json!(debt.to_string());
     result["summary"]["recordedNetWorth"] = json!(money(add(total, -Decimal::from(debt))?)?);
     Ok(result)
@@ -1064,7 +1081,15 @@ pub fn changed_from(c: &Connection, before: i64) -> Result<Option<String>, Finan
     )?)
 }
 pub fn capture_snapshots(tx: &Transaction<'_>, from: &str) -> Result<(), FinanceError> {
+    capture_snapshots_at_revision(tx, from, true)
+}
+pub fn capture_snapshots_at_revision(
+    tx: &Transaction<'_>,
+    from: &str,
+    advance_finance: bool,
+) -> Result<(), FinanceError> {
     let meta = storage::metadata(tx)?;
+    let revision = meta.finance_revision + i64::from(advance_finance);
     let today = cashflow::today();
     let mut dates = BTreeSet::from([today.clone()]);
     let mut q=tx.prepare("SELECT business_date FROM (SELECT business_date FROM events UNION SELECT business_date FROM asset_values) WHERE business_date>=?1 AND business_date<=?2 ORDER BY 1")?;
@@ -1074,8 +1099,8 @@ pub fn capture_snapshots(tx: &Transaction<'_>, from: &str) -> Result<(), Finance
     for at in dates {
         let mut v = value_portfolio(tx, &at)?;
         v["snapshotKey"] = snapshot_key(tx, &at, &json!({}))?;
-        v["snapshotKey"]["financeRevision"] = json!(meta.finance_revision + 1);
-        tx.execute("INSERT INTO valuation_snapshots(finance_revision,market_revision,business_date,payload) VALUES(?1,?2,?3,?4)",sql![meta.finance_revision+1,meta.market_revision,at,v.to_string()])?;
+        v["snapshotKey"]["financeRevision"] = json!(revision);
+        tx.execute("INSERT INTO valuation_snapshots(finance_revision,market_revision,business_date,payload) VALUES(?1,?2,?3,?4)",sql![revision,meta.market_revision,at,v.to_string()])?;
     }
     Ok(())
 }
@@ -1206,6 +1231,10 @@ pub fn mutate(tx: &Transaction<'_>, method: &str, input: Value) -> Result<Value,
             tx.execute(
                 "UPDATE finance_meta SET market_revision=market_revision+1 WHERE id=1",
                 [],
+            )?;
+            tx.execute(
+                "UPDATE market_mappings SET manual_override=1 WHERE asset_id=?1",
+                [&q.asset_id],
             )?;
             json!({"assetId":q.asset_id,"date":q.date})
         }

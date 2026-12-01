@@ -43,6 +43,12 @@
 .finance-summary span { display: block; color: var(--text-muted); font-size: 12px; margin-bottom: 6px; }
 .finance-summary strong { display: block; font-size: clamp(15px,1.7vw,23px); font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .finance-caption { display: block; color: var(--text-muted); font-size: 12px; overflow-wrap: anywhere; }
+.finance-connections details { margin-block: 16px; }
+.finance-connections summary { cursor: pointer; padding-block: 8px; }
+.finance-connections a { color: var(--accent); text-underline-offset: 3px; }
+.finance-connections .finance-field { margin-block: 12px; max-width: 560px; }
+.finance-connections input[type="checkbox"] { width: 20px; min-height: 20px; }
+.finance-connection-result { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 220px; overflow: auto; }
 .finance-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0; }
 .finance-toolbar[hidden] { display: none; }
 .finance-content.finance-real-income, .finance-content.finance-reports { max-width: none; padding-block: 28px; }

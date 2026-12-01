@@ -1,0 +1,54 @@
+# Review only. No credentials, deployment or webhook changes are included.
+services:
+  relay:
+    build:
+      context: ../..
+      dockerfile: services/nhip-telegram/Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      RELAY_LISTEN: 0.0.0.0:8787
+      RELAY_DATABASE: /data/relay.sqlite3
+      RELAY_BOOTSTRAP_EXPIRES: ${RELAY_BOOTSTRAP_EXPIRES:?Set a short UTC epoch expiry}
+      TELEGRAM_BOT_USERNAME: ${TELEGRAM_BOT_USERNAME:?Set the public bot username}
+      RELAY_BOOTSTRAP_FILE: /run/secrets/owner_bootstrap
+      RELAY_RECOVERY_EPOCH_FILE: /run/secrets/recovery_epoch
+      TELEGRAM_BOT_TOKEN_FILE: /run/secrets/bot_token
+      TELEGRAM_WEBHOOK_SECRET_FILE: /run/secrets/webhook_secret
+    secrets: [owner_bootstrap, recovery_epoch, bot_token, webhook_secret]
+    volumes: [relay_data:/data]
+    networks: [private]
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, http://127.0.0.1:8787/health]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    stop_grace_period: 45s
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+  https:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["443:443", "80:80"]
+    environment:
+      RELAY_DOMAIN: ${RELAY_DOMAIN:?Set the reviewed HTTPS domain}
+    volumes:
+      - ./Caddyfile.example:/etc/caddy/Caddyfile:ro
+      - tls_data:/data
+      - tls_config:/config
+    networks: [private]
+    depends_on:
+      relay: {condition: service_healthy}
+networks:
+  private:
+volumes:
+  relay_data:
+  tls_data:
+  tls_config:
+secrets:
+  owner_bootstrap: {file: ./secrets/owner-bootstrap}
+  recovery_epoch: {file: ./secrets/recovery-epoch}
+  bot_token: {file: ./secrets/bot-token}
+  webhook_secret: {file: ./secrets/webhook-secret}

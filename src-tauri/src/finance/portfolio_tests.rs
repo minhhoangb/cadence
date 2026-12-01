@@ -459,7 +459,7 @@ fn portfolio_v4_backup_reopen_idempotency_and_append_only() {
         assert_eq!(meta["databaseEpoch"], epoch);
         assert_eq!(meta["financeRevision"], 42);
         assert_eq!(meta["marketRevision"], 3);
-        assert_eq!(meta["result"]["schemaVersion"], 7);
+        assert_eq!(meta["result"]["schemaVersion"], 8);
         let a = asset(&s, "stocks");
         let meta = q_meta(&s);
         let r:MutationRequest=serde_json::from_value(json!({"method":"finance.trades.create","params":entry(&a,"buy","10","100","2026-01-01"),"requestId":"stable-trade","expectedDatabaseEpoch":epoch,"ifRevision":meta["financeRevision"]})).unwrap();

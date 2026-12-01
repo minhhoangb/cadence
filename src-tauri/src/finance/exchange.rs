@@ -51,7 +51,7 @@ fn check_key(c: &Connection, input: &Value, k: &Option<Value>) -> Result<(), Fin
 
 // The allowlist comes from our compiled schema, never the archive's SQL or names.
 pub fn tables(c: &Connection) -> Result<Vec<String>, FinanceError> {
-    let mut s=c.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('schema_migrations','finance_meta','request_results') ORDER BY name")?;
+    let mut s=c.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('schema_migrations','finance_meta','request_results','relay_state','remote_command_permits','sync_outbox','market_status','relay_reconciliation_log') ORDER BY name")?;
     let r = s
         .query_map([], |r| r.get(0))?
         .collect::<Result<Vec<_>, _>>()?;
@@ -92,7 +92,7 @@ fn archive(c: &Connection) -> Result<Value, FinanceError> {
         );
     }
     Ok(
-        json!({"format":"nhip-finance","archiveVersion":1,"schemaVersion":7,"currency":"VND","source":storage::metadata(c)?,"tables":out}),
+        json!({"format":"nhip-finance","archiveVersion":1,"schemaVersion":8,"currency":"VND","source":storage::metadata(c)?,"tables":out}),
     )
 }
 pub fn csv_cell(s: &str) -> String {
@@ -254,7 +254,7 @@ fn archive_csv(c: &Connection, offset: u64, limit: u32, k: Value) -> Result<Valu
         );
         counts.push((t, cols, n as u64));
     }
-    let manifest = json!({"format":"nhip-finance","archiveVersion":1,"schemaVersion":7,"currency":"VND","source":storage::metadata(c)?,"tables":meta});
+    let manifest = json!({"format":"nhip-finance","archiveVersion":1,"schemaVersion":8,"currency":"VND","source":storage::metadata(c)?,"tables":meta});
     let header = "nhip_finance_table,columns,row\r\n";
     let mut content = if offset == 0 {
         format!("\u{feff}{header}")
@@ -591,11 +591,37 @@ fn sql_value(v: &Value, kind: &str) -> Result<SqlValue, FinanceError> {
     }
 }
 fn json_apply(tx: &Transaction<'_>, p: &Import) -> Result<Value, FinanceError> {
-    let a: Value =
+    let mut a: Value =
         serde_json::from_str(&p.content).map_err(|_| invalid("Invalid JSON archive."))?;
+    if a["schemaVersion"] == 7 {
+        let baseline = storage::Database::open(std::path::Path::new(":memory:"))?;
+        let template = archive(&baseline.connection)?;
+        let new_tables = [
+            "market_config",
+            "market_mappings",
+            "market_evidence",
+            "fx_rates",
+            "remote_command_receipts",
+            "remote_source_links",
+        ];
+        let input = a["tables"]
+            .as_object_mut()
+            .ok_or_else(|| invalid("Archive tables are missing."))?;
+        let expected = tables(tx)?
+            .into_iter()
+            .filter(|t| !new_tables.contains(&t.as_str()))
+            .collect::<BTreeSet<_>>();
+        if input.keys().cloned().collect::<BTreeSet<_>>() != expected {
+            return Err(invalid("Legacy archive tables do not match schema7."));
+        }
+        for name in new_tables {
+            input.insert(name.into(), template["tables"][name].clone());
+        }
+        a["schemaVersion"] = json!(8);
+    }
     if a["format"] != "nhip-finance"
         || a["archiveVersion"] != 1
-        || a["schemaVersion"] != 7
+        || a["schemaVersion"] != 8
         || a["currency"] != "VND"
     {
         return Err(invalid("Unsupported Finance archive format/version."));
@@ -697,6 +723,7 @@ fn json_apply(tx: &Transaction<'_>, p: &Import) -> Result<Value, FinanceError> {
             [],
         )?;
     }
+    tx.execute("UPDATE market_config SET auto_prices=0 WHERE id=1", [])?;
     validate_data(tx)?;
     let valuation = super::portfolio::value_portfolio(tx, &cashflow::today())?;
     let table_counts = input
@@ -948,6 +975,7 @@ pub fn validate_data(c: &Connection) -> Result<(), FinanceError> {
     super::goals::validate_archive(c)?;
     super::real_income::validate_archive(c)?;
     super::reports::validate_archive(c)?;
+    super::connection_validation::validate(c)?;
     super::budget::validate(c)?;
     super::ledger::validate_changed_balances(c, 0)?;
     super::debts::validate(c)?;

@@ -381,7 +381,7 @@ fn migration_v1_has_a_consistent_backup_and_preserves_epoch_and_settings() {
             .unwrap();
         assert_eq!(status["databaseEpoch"], epoch);
         assert_eq!(status["financeRevision"], 7);
-        assert_eq!(status["result"]["schemaVersion"], 7);
+        assert_eq!(status["result"]["schemaVersion"], 8);
         assert_eq!(
             q(&s, "finance.settings.get", json!({}))["displayName"],
             "Keep me"

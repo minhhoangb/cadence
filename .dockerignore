@@ -1,0 +1,9 @@
+**/target
+node_modules
+.git
+output
+**/secrets
+**/*.dpapi
+**/*.sqlite3*
+**/*.fixture
+**/.env*

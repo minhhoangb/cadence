@@ -96,7 +96,17 @@
     }
     const getRetiredRequests = () => [...pendingRequests.values()].filter(r => databaseEpoch && r.expectedDatabaseEpoch !== databaseEpoch).map(r => JSON.parse(JSON.stringify(r)));
     function acknowledgeRetiredRequests() { for (const [identity, request] of pendingRequests) if (databaseEpoch && request.expectedDatabaseEpoch !== databaseEpoch) { pendingRequests.delete(identity); uncertain.delete(identity); } }
-    return Object.freeze({ query, mutate, subscribe, getDatabaseEpoch: () => databaseEpoch, getRetiredRequests, acknowledgeRetiredRequests, getLastRestore: () => lastRestore ? { ...lastRestore } : null });
+    async function connect(action, params = {}) {
+      if (!invoke || !databaseEpoch) throw failure('native_unavailable', 'Open Finance in the desktop app first.');
+      const expected = databaseEpoch;
+      // Secret configuration has no request receipt, export or replay path.
+      const response = await invoke('finance_connect', { action, params, expectedDatabaseEpoch: expected });
+      if (!response?.ok) throw failure(response?.error?.code || 'connection_lost', response?.error?.message || 'Check integration status before trying again.');
+      if (expected !== databaseEpoch) throw failure('stale_database_epoch', 'Finance was restored. Check integration status.');
+      observeEpoch(response.databaseEpoch);
+      return response;
+    }
+    return Object.freeze({ query, mutate, connect, subscribe, getDatabaseEpoch: () => databaseEpoch, getRetiredRequests, acknowledgeRetiredRequests, getLastRestore: () => lastRestore ? { ...lastRestore } : null });
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = { createFinanceClient };
   if (root) {

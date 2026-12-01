@@ -1,9 +1,9 @@
 // Bản release không bật cửa sổ console đen.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod notebook;
 mod agent;
 mod finance;
+mod notebook;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -22,10 +22,23 @@ const HIDDEN_ARG: &str = "--hidden";
 
 /// Chặn việc tạo 2 cửa sổ cùng lúc khi bấm phím tắt liên tục.
 static CREATING: AtomicBool = AtomicBool::new(false);
+fn finance_qa() -> bool {
+    #[cfg(debug_assertions)]
+    {
+        finance::qa::enabled()
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        false
+    }
+}
 
 /// Hiện cửa sổ chính; nếu đã bị hủy thì tạo lại.
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window(MAIN) {
+        if finance_qa() {
+            return;
+        }
         let _ = w.unminimize();
         let _ = w.show();
         let _ = w.set_focus();
@@ -42,10 +55,13 @@ fn show_main(app: &AppHandle) {
             .inner_size(1100.0, 720.0)
             .min_inner_size(760.0, 500.0)
             .center()
+            .visible(!finance_qa())
             .build();
         match result {
             Ok(w) => {
-                let _ = w.set_focus();
+                if !finance_qa() {
+                    let _ = w.set_focus();
+                }
             }
             Err(e) => eprintln!("Could not create the window: {e}"),
         }
@@ -112,7 +128,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     manager.disable()
                 };
             }
-            "quit" => app.exit(0),
+            "quit" => {
+                app.state::<finance::workers::Workers>().stop();
+                app.exit(0)
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -149,17 +168,22 @@ fn main() {
     let app = tauri::Builder::default()
         .manage(agent::BridgeState::default())
         .manage(finance::FinanceState::default())
+        .manage(finance::workers::Workers::default())
         .invoke_handler(tauri::generate_handler![
             notebook::notebook_metadata,
             notebook::notebook_open_url,
             agent::agent_ready,
             agent::agent_reply,
             finance::finance_query,
-            finance::finance_mutate
+            finance::finance_mutate,
+            finance::finance_connect
         ])
         .on_window_event(|window, event| {
             if window.label() == MAIN && matches!(event, tauri::WindowEvent::Destroyed) {
-                window.state::<agent::BridgeState>().ready.store(false, Ordering::SeqCst);
+                window
+                    .state::<agent::BridgeState>()
+                    .ready
+                    .store(false, Ordering::SeqCst);
             }
         })
         // Phải đăng ký đầu tiên: mở app lần nữa thì chỉ hiện cửa sổ cũ, không chạy thêm bản mới.
@@ -172,6 +196,12 @@ fn main() {
         ))
         .setup(|app| {
             let handle = app.handle().clone();
+            #[cfg(debug_assertions)]
+            finance::qa::enable(&handle).map_err(|_| {
+                std::io::Error::other(
+                    "Native QA requires the dedicated Finance QA identifier and directory.",
+                )
+            })?;
 
             handle.plugin(
                 tauri_plugin_global_shortcut::Builder::new()
@@ -188,6 +218,11 @@ fn main() {
             }
 
             build_tray(&handle)?;
+            handle
+                .state::<finance::workers::Workers>()
+                .start(handle.clone());
+            #[cfg(debug_assertions)]
+            finance::qa::start(handle.clone());
             if let Err(error) = agent::start(&handle) {
                 eprintln!("Could not start agent endpoint: {error}");
             }
@@ -203,7 +238,10 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("could not start Cadence");
 
-    app.run(|_app, event| {
+    app.run(|app, event| {
+        if matches!(event, RunEvent::Exit) {
+            app.state::<finance::workers::Workers>().stop();
+        }
         // Đóng cửa sổ cuối cùng không được thoát app: app tiếp tục sống ở khay.
         // Chỉ "Thoát hẳn" trong menu khay (có mã thoát) mới thoát thật.
         if let RunEvent::ExitRequested {

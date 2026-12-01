@@ -1,0 +1,18 @@
+# Review only: replace relay.example and internal exporter addresses.
+# No bearer/device/bot credentials are needed for the minimal health endpoint.
+global:
+  scrape_interval: 30s
+rule_files: [alerts.example.yml]
+scrape_configs:
+  - job_name: relay_https
+    metrics_path: /probe
+    params: {module: [relay_health]}
+    static_configs:
+      - targets: [https://relay.example/health]
+    relabel_configs:
+      - {source_labels: [__address__], target_label: __param_target}
+      - {source_labels: [__param_target], target_label: instance}
+      - {target_label: __address__, replacement: blackbox-exporter:9115}
+  - job_name: relay_host
+    static_configs:
+      - targets: [node-exporter:9100]
