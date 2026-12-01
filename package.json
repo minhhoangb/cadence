@@ -1,0 +1,15 @@
+{
+  "name": "cadence",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "agent": "node tools/nhip-agent.cjs",
+    "test": "node --test tools/*.test.cjs",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

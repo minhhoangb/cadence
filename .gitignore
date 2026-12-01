@@ -1,0 +1,21 @@
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+output/
+
+# Local handoff, agent instructions and internal planning documents.
+/AGENTS.md
+/CLAUDE.md
+/PROJECT_CONTEXT.md
+/docs/
+
+# Icon source/variants not referenced by the application bundle.
+/app-icon.svg
+/src-tauri/icons/64x64.png
+/src-tauri/icons/icon.png
+
+# Keep runnable project commands and the tests used by npm test.
+/tools/*
+!/tools/serve.mjs
+!/tools/nhip-agent.cjs
+!/tools/*.test.cjs

@@ -1,0 +1,53 @@
+const assert = require('node:assert/strict');
+const actions = require('../src/archive-actions-model.js');
+const groups = require('../src/planner-groups-model.js');
+const projects = require('../src/projects-model.js');
+assert.deepEqual(actions.validateHiddenWeeks(['2026-11-23', '2026-11-23']), ['2026-11-23']);
+for (const invalid of [null, {}, ['bad'], ['2026-02-30'], ['2026-11-25'], ['']]) assert.throws(() => actions.validateHiddenWeeks(invalid));
+const project = { ...projects.newProject('Learn'), tasks: [{ ...projects.newTask('English'), days: [0, 2, 6],
+  weekDays: { '2026-11-23': [0, 2, 6], '2026-11-30': [0, 2, 6] } }] };
+const local = { id: 'local', title: 'Local task', level: 'hard', dateStr: '2026-11-25', completed: false };
+const other = { ...local, id: 'other', dateStr: '2026-11-30' };
+const template = { ...local, id: 'template', isTemplate: true };
+const occurrences = projects.plannerTasks([project], new Date(2026, 10, 23));
+const week = groups.archiveWeeks([local, ...occurrences], '2026-11-25')[0];
+const data = { tasks: [local, other, template], projects: [project], history: [local, ...occurrences] };
+const before = JSON.stringify(data);
+const deleted = actions.removeWeek(data, week);
+assert.equal(JSON.stringify(data), before);
+assert.equal(deleted.tasks.length, 3);
+assert(deleted.tasks[0].archiveDeletedBy);
+assert.equal(deleted.tasks[1], other);
+assert.equal(deleted.tasks[2], template);
+assert.equal(groups.matchesLibrary(deleted.tasks[0], 'today', '', '2026-11-25'), false);
+assert.deepEqual(groups.tasksForDate(deleted.tasks, '2026-11-25', '2026-11-25'), []);
+assert.equal(projects.plannerTasks(deleted.projects, new Date(2026, 10, 23)).length, 0);
+assert.equal(projects.plannerTasks(deleted.projects, new Date(2026, 10, 30)).length, 3);
+assert.equal(groups.archiveWeeks(deleted.tasks, '2026-11-25', deleted.history).length, 1);
+assert.equal(groups.archiveWeeks(deleted.tasks, '2026-12-02', deleted.history).length, 1);
+assert(deleted.history.every(task => task.archiveDeletedBy));
+const restored = actions.restoreWeek(deleted, deleted.undo);
+assert.equal(restored.tasks[0].archiveDeletedBy, undefined);
+assert.equal(projects.plannerTasks(restored.projects, new Date(2026, 10, 23)).length, 3);
+assert.equal(restored.history[0].archiveDeletedBy, undefined);
+// Later edits to an unrelated task survive Undo.
+deleted.tasks[1] = { ...deleted.tasks[1], title: 'Edited later' };
+assert.equal(actions.restoreWeek(deleted, deleted.undo).tasks[1].title, 'Edited later');
+const validated = projects.validateProjects(JSON.parse(JSON.stringify(deleted.projects)));
+assert.deepEqual(validated[0].tasks[0].excludedWeeks, ['2026-11-23']);
+assert.throws(() => projects.validateProjects([{ ...project, tasks: [{ ...project.tasks[0], excludedWeeks: ['2026-11-25'] }] }]));
+assert.throws(() => projects.validateProjects([{ ...project, tasks: [{ ...project.tasks[0], excludedWeeks: 'bad' }] }]));
+const copied = actions.copyWeekPlan(week);
+const pasted = projects.importPlan(JSON.stringify(copied), new Date(2026, 10, 30));
+assert.equal(pasted.length, 2);
+assert.equal(pasted.reduce((sum, item) => sum + item.tasks.length, 0), 2);
+assert.deepEqual(pasted.find(item => item.title === 'Learn').tasks[0].days, [0, 2, 6]);
+assert.equal(projects.plannerTasks(pasted, new Date(2026, 10, 30)).length, 4);
+assert.equal(projects.plannerTasks(pasted, new Date(2026, 11, 7)).length, 0);
+console.log('Archive action model passed: validated hidden weeks, retained data, source/week isolation, permanent view exclusion, selective Undo, persisted Project exclusions and copy/paste.');
+
+assert.equal(actions.validateUndo(null), null);
+assert.deepEqual(actions.validateUndo(deleted.undo), deleted.undo);
+for (const invalid of [{}, { actionId: 'a', startDate: '2026-11-25', projectTasks: [] },
+  { actionId: 'a', startDate: '2026-11-23', projectTasks: [['one']] }]) assert.throws(() => actions.validateUndo(invalid));
+console.log('Persistent Undo validation passed: null state, saved metadata and malformed data.');
