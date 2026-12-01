@@ -1,0 +1,17 @@
+CREATE TABLE market_config(id INTEGER PRIMARY KEY CHECK(id=1), auto_prices INTEGER NOT NULL DEFAULT 0 CHECK(auto_prices IN (0,1)));
+INSERT INTO market_config(id) VALUES(1);
+CREATE TABLE market_mappings(asset_id TEXT PRIMARY KEY REFERENCES assets(id),provider TEXT NOT NULL CHECK(provider IN ('coingecko')),instrument_id TEXT NOT NULL,currency TEXT NOT NULL CHECK(currency='USD'),unit TEXT NOT NULL,manual_override INTEGER NOT NULL DEFAULT 0 CHECK(manual_override IN (0,1)));
+CREATE TABLE market_evidence(value_sequence INTEGER PRIMARY KEY REFERENCES asset_values(sequence),provider TEXT NOT NULL,instrument_id TEXT NOT NULL,as_of INTEGER NOT NULL,fetched_at INTEGER NOT NULL,fx_as_of TEXT NOT NULL);
+CREATE TABLE fx_rates(sequence INTEGER PRIMARY KEY AUTOINCREMENT,base TEXT NOT NULL,quote TEXT NOT NULL,rate TEXT NOT NULL,source TEXT NOT NULL,as_of TEXT NOT NULL,fetched_at INTEGER NOT NULL);
+CREATE TABLE market_status(provider TEXT PRIMARY KEY,status TEXT NOT NULL,failures INTEGER NOT NULL DEFAULT 0,next_at INTEGER NOT NULL DEFAULT 0,last_success INTEGER);
+CREATE TABLE relay_state(id INTEGER PRIMARY KEY CHECK(id=1),endpoint TEXT NOT NULL DEFAULT '',device_id TEXT NOT NULL DEFAULT '',enabled INTEGER NOT NULL DEFAULT 0,paused INTEGER NOT NULL DEFAULT 1,reconcile_required INTEGER NOT NULL DEFAULT 1,writer_fenced INTEGER NOT NULL DEFAULT 0,database_epoch TEXT,share_summary INTEGER NOT NULL DEFAULT 0,sharing_pending INTEGER NOT NULL DEFAULT 0,last_sync INTEGER,error_code TEXT,remote_status TEXT NOT NULL DEFAULT '{}',rule_mirror TEXT NOT NULL DEFAULT '{}');
+INSERT INTO relay_state(id) VALUES(1);
+CREATE TABLE remote_command_permits(command_id TEXT PRIMARY KEY,digest TEXT NOT NULL,permit_id TEXT NOT NULL,database_epoch TEXT NOT NULL,command TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('permitted','committed','needs_review')));
+CREATE TABLE remote_command_receipts(command_id TEXT PRIMARY KEY,digest TEXT NOT NULL,source_item_id TEXT NOT NULL,entity_id TEXT,database_epoch TEXT NOT NULL,payload TEXT NOT NULL,command TEXT NOT NULL);
+CREATE TABLE relay_reconciliation_log(sequence INTEGER PRIMARY KEY AUTOINCREMENT,operation TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT(strftime('%Y-%m-%dT%H:%M:%fZ','now')));
+CREATE TABLE remote_source_links(source_command_id TEXT PRIMARY KEY,source_item_id TEXT NOT NULL,entity_id TEXT NOT NULL REFERENCES events(id),digest TEXT NOT NULL);
+CREATE TABLE sync_outbox(command_id TEXT PRIMARY KEY REFERENCES remote_command_receipts(command_id),payload TEXT NOT NULL);
+CREATE TRIGGER remote_source_no_update BEFORE UPDATE ON remote_source_links BEGIN SELECT RAISE(ABORT,'Source command is immutable'); END;
+CREATE TRIGGER remote_source_no_delete BEFORE DELETE ON remote_source_links BEGIN SELECT RAISE(ABORT,'Source command is immutable'); END;
+INSERT INTO schema_migrations(version) VALUES(8);
+PRAGMA user_version=8;

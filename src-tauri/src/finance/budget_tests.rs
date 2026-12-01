@@ -531,7 +531,7 @@ fn migration_v3_backup_preserves_f3_data_and_existing_account_scope() {
             .unwrap();
         assert_eq!(status["databaseEpoch"], epoch);
         assert_eq!(status["financeRevision"], 12);
-        assert_eq!(status["result"]["schemaVersion"], 7);
+        assert_eq!(status["result"]["schemaVersion"], 8);
         let settings = query(&s, "finance.settings.get", json!({})).unwrap();
         assert_eq!(settings["displayName"], "Keep F3");
         assert_eq!(settings["onboarding"]["step"], 2);

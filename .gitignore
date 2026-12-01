@@ -1,5 +1,9 @@
 node_modules/
 src-tauri/target/
+**/target/
+**/*.dpapi
+**/*.sqlite3*
+services/nhip-telegram/secrets/
 src-tauri/gen/
 output/
 

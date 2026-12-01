@@ -155,7 +155,7 @@ impl Database {
                 }
                 let p: Preview = super::params(input.clone())?;
                 let _ = p.data_hex;
-                let mut result=self.with_backup_input(&input,|db|Ok(json!({"valid":true,"schemaVersion":7,"source":metadata(&db.connection)?,"integrity":"ok"})))?;
+                let mut result=self.with_backup_input(&input,|db|Ok(json!({"valid":true,"schemaVersion":8,"source":metadata(&db.connection)?,"integrity":"ok"})))?;
                 result["previewToken"] = json!(super::exchange::token(&self.connection, &input)?);
                 result
             }
@@ -226,12 +226,13 @@ impl Database {
                 // The service mutex pauses all writers. Validate and rotate identity in a separate
                 // database, then SQLite backup atomically replaces the live DB including its WAL.
                 let (safety_id, safety) = self.create_backup("safety")?;
+                super::workers::pause_restore(&self.connection)?;
                 let safety_name = safety.file_name().unwrap().to_string_lossy().into_owned();
                 let staged=self.with_backup_input(&input,|db|{
                     let tx=db.connection.unchecked_transaction()?;let mut restored=metadata(&tx)?;restored.database_epoch=new_epoch()?;
                     restored.finance_revision=restored.finance_revision.checked_add(1).filter(|v|*v<=MAX_REVISION).ok_or_else(||FinanceError::invalid("Restored revision cannot advance."))?;
-                    tx.execute("UPDATE finance_meta SET database_epoch=?1,finance_revision=?2 WHERE id=1",params![restored.database_epoch,restored.finance_revision])?;
-                    let mut response=envelope(&restored,json!({"restored":true,"safetyBackup":safety_name,"safetyBackupId":safety_id,"remoteSync":"not_configured"}));response["affectedScopes"]=json!(["all","database_epoch"]);
+                    tx.execute("UPDATE finance_meta SET database_epoch=?1,finance_revision=?2 WHERE id=1",params![restored.database_epoch,restored.finance_revision])?; super::workers::stage_restore(&self.connection,&tx,&restored.database_epoch)?;
+                    let mut response=envelope(&restored,json!({"restored":true,"safetyBackup":safety_name,"safetyBackupId":safety_id,"remoteSync":"paused_reconcile_required"}));response["affectedScopes"]=json!(["all","database_epoch"]);
                     tx.execute("INSERT INTO request_results(request_id,database_epoch,payload,response) VALUES(?1,?2,?3,?4)",params![request.request_id,restored.database_epoch,json!({"method":request.method,"params":{"restoredFrom":super::exchange::token(&tx,&input)?}}).to_string(),response.to_string()])?;
                     tx.commit()?;
                     // Return a private consistent stage copy; no target writes until all validation passed.
@@ -298,7 +299,7 @@ impl Database {
                 [new_epoch()?],
             )?;
             tx.commit()?;
-        } else if !(1..=7).contains(&version) {
+        } else if !(1..=8).contains(&version) {
             return Err(FinanceError::new(
                 "unsupported",
                 "Finance storage was created by a newer version of Cadence.",
@@ -327,7 +328,7 @@ impl Database {
             .map_err(|_| {
                 FinanceError::new("data_corrupt", "Finance settings are missing or invalid.")
             })?;
-        if version < 7 {
+        if version < 8 {
             if version > 0 && path != Path::new(":memory:") {
                 // Keep the sibling filename short enough for Windows temp/profile paths.
                 let backup = path.with_file_name(format!(
@@ -359,9 +360,12 @@ impl Database {
             if version < 6 {
                 tx.execute_batch(include_str!("migrations/006_debts.sql"))?;
             }
-            tx.execute_batch(include_str!("migrations/007_real_income.sql"))?;
-            tx.execute_batch(include_str!("migrations/007_reports.sql"))?;
-            tx.execute_batch(include_str!("migrations/007_exchange.sql"))?;
+            if version < 7 {
+                tx.execute_batch(include_str!("migrations/007_real_income.sql"))?;
+                tx.execute_batch(include_str!("migrations/007_reports.sql"))?;
+                tx.execute_batch(include_str!("migrations/007_exchange.sql"))?;
+            }
+            tx.execute_batch(include_str!("migrations/008_connections.sql"))?;
             tx.commit()?;
         }
         connection.pragma_update(None, "journal_mode", "WAL")?;
@@ -434,7 +438,8 @@ impl Database {
             })?;
         let result = apply(&tx)?;
         let mut changed = super::portfolio::changed_from(&tx, before)?;
-        if request.method.starts_with("finance.assets.") {
+        let market_only = request.method == "finance.assets.value";
+        if request.method.starts_with("finance.assets.") && !market_only {
             changed = Some(
                 request
                     .params
@@ -448,8 +453,17 @@ impl Database {
             super::portfolio::validate_all(&tx, &from)?;
             super::portfolio::capture_snapshots(&tx, &from)?;
         }
+        if market_only {
+            super::portfolio::capture_snapshots_at_revision(
+                &tx,
+                request.params["date"].as_str().unwrap_or("0001-01-01"),
+                false,
+            )?;
+        }
         meta.market_revision = metadata(&tx)?.market_revision;
-        meta.finance_revision += 1;
+        if !market_only {
+            meta.finance_revision += 1;
+        }
         tx.execute(
             "UPDATE finance_meta SET finance_revision = ?1 WHERE id = 1",
             [meta.finance_revision],
@@ -492,7 +506,7 @@ fn schema(c: &Connection) -> Result<Vec<(String, String, String)>, FinanceError>
     Ok(r)
 }
 fn validate_structure(c: &Connection, version: i64) -> Result<(), FinanceError> {
-    if !(1..=7).contains(&version) {
+    if !(1..=8).contains(&version) {
         return Err(FinanceError::new(
             "unsupported",
             "The backup schema version is unsupported. Current Finance was kept.",
@@ -510,10 +524,13 @@ fn validate_structure(c: &Connection, version: i64) -> Result<(), FinanceError> 
     for sql in migrations.iter().take(version.min(6) as usize) {
         trusted.execute_batch(sql)?;
     }
-    if version == 7 {
+    if version >= 7 {
         trusted.execute_batch(include_str!("migrations/007_real_income.sql"))?;
         trusted.execute_batch(include_str!("migrations/007_reports.sql"))?;
         trusted.execute_batch(include_str!("migrations/007_exchange.sql"))?;
+    }
+    if version >= 8 {
+        trusted.execute_batch(include_str!("migrations/008_connections.sql"))?;
     }
     if schema(c)? != schema(&trusted)? {
         return Err(FinanceError::new(

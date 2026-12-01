@@ -204,14 +204,16 @@
     const actions = el('div', undefined, 'finance-toolbar'); actions.append(button('Export full JSON archive', () => exportData('json')), button('Import CSV / JSON', importDialog), button('Download SQLite backup', backupDialog), button('Restore Finance…', restoreDialog)); section.append(actions);
     const csvActions = el('div', undefined, 'finance-toolbar');
     const table = select(csvActions, 'CSV content · all history', 'exportTable', [['archive','All Finance tables · round-trip archive'],...['events','postings','expense_lines','accounts','categories','assets','asset_events','asset_values','debts','debt_terms','debt_payments','goal_versions','budget_groups','budget_category_settings','budget_assignments','budget_targets','budget_rollovers','budget_scope_events','recurring_rules','recurring_occurrences','real_income_profiles','real_income_costs','real_income_reviews','real_income_line_successors','report_snapshots','valuation_snapshots','finance_settings','finance_onboarding','import_external_ids'].map(x=>[x,x.replaceAll('_',' ')])]); csvActions.append(button('Export table CSV', () => exportData('csv', table.value))); section.append(csvActions, message); container.append(section);
+    const connections = root?.FinanceConnections?.mount({ container, client });
     dialog.addEventListener('cancel', e => { if (ctx && locked(ctx)) e.preventDefault(); });
     dialog.addEventListener('close', () => { if (!dialog.open && ctx && !locked(ctx)) { const c = ctx; ctx = null; c.focus?.isConnected && c.focus.focus(); } });
     async function refresh() {
+      await connections?.refresh();
       if (disposed) return; const token = ++generation, r = await load(); if (disposed || token !== generation) return;
       const changed = state && signature(state) !== signature(r); state = r;
       if (ctx && changed && !ctx.busy && !ctx.uncertain) { invalidate(ctx, 'Finance changed. Your draft is kept; preview it again.'); ctx.guards = guards(r); lock(ctx); }
     }
-    return { refresh, hasDraft: () => !!ctx, canLeave: () => !ctx || !locked(ctx), dispose() { disposed = true; generation++; ctx = null; dialog.close(); dialog.remove(); section.remove(); } };
+    return { refresh, hasDraft: () => !!ctx || connections?.hasDraft(), canLeave: () => (!ctx || !locked(ctx)) && connections?.canLeave() !== false, dispose() { disposed = true; generation++; ctx = null; connections?.dispose(); dialog.close(); dialog.remove(); section.remove(); } };
   }
   const api = { mount, collectCsv, bytesToHex, hexToBytes, importPayload };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -629,6 +629,46 @@ pub fn mutate(tx: &Transaction<'_>, method: &str, input: Value) -> Result<Value,
     Ok(result)
 }
 fn mutate_inner(tx: &Transaction<'_>, method: &str, input: Value) -> Result<Value, FinanceError> {
+    if method == "finance.cashflow.reclassify" {
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
+        struct Reclass {
+            id: String,
+            category_id: String,
+            #[serde(default)]
+            split_line_id: Option<String>,
+            reason: String,
+        }
+        let p: Reclass = params(input)?;
+        let (mut e, kind) = active_event(tx, &p.id)?;
+        if kind != "expense" {
+            return Err(FinanceError::invalid(
+                "Only an expense split can be reclassified.",
+            ));
+        }
+        category(tx, &p.category_id, false)?;
+        if e.splits.len() > 1 && p.split_line_id.is_none() {
+            return Err(FinanceError::invalid("Choose an explicit split line."));
+        }
+        if let Some(line) = p.split_line_id {
+            let split = e
+                .splits
+                .iter_mut()
+                .find(|l| l.id.as_deref() == Some(&line))
+                .ok_or_else(missing)?;
+            split.category_id = p.category_id;
+        } else {
+            e.category_id = Some(p.category_id.clone());
+            for split in &mut e.splits {
+                split.category_id = p.category_id.clone();
+            }
+        }
+        return mutate_inner(
+            tx,
+            "finance.cashflow.update",
+            json!({"id":p.id,"entry":e,"reason":p.reason}),
+        );
+    }
     if matches!(
         method,
         "finance.cashflow.update" | "finance.cashflow.void" | "finance.cashflow.restore"

@@ -147,7 +147,7 @@ fn schema6_migrates_with_consistent_backup_and_preserves_receipts_and_identity()
             params: json!({}),
         })
         .unwrap();
-    assert_eq!(meta["result"]["schemaVersion"], 7);
+    assert_eq!(meta["result"]["schemaVersion"], 8);
     assert_eq!(meta["databaseEpoch"], epoch);
     assert_eq!(meta["financeRevision"], 3);
     assert_eq!(meta["marketRevision"], 2);

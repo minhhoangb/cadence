@@ -20,6 +20,10 @@ getrandom = "0.3"
 rusqlite = { version = "0.43", features = ["bundled", "backup"] }
 rust_decimal = { version = "1.43", default-features = false, features = ["std", "maths-nopanic"] }
 chrono = { version = "0.4", default-features = false, features = ["std", "clock"] }
+finance-input = { path = "../crates/finance-input" }
+
+[dev-dependencies]
+nhip-telegram = { path = "../services/nhip-telegram" }
 
 # Bản phát hành: ưu tiên file nhỏ.
 [profile.release]
