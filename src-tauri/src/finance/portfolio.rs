@@ -1262,6 +1262,10 @@ fn snapshot_key(c: &Connection, at: &str, scope: &Value) -> Result<Value, Financ
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Filter {
     #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    query: String,
+    #[serde(default)]
     as_of: Option<String>,
     #[serde(default)]
     from: Option<String>,
@@ -1320,7 +1324,10 @@ fn trades(c: &Connection, f: &Filter) -> Result<Value, FinanceError> {
         let v: Value =
             serde_json::from_str(&raw).map_err(|_| invalid("Invalid investment history."))?;
         let reversed: bool = r.get(8)?;
-        if (!f.history && (reversed || kind == "reversal"))
+        if f.id
+            .as_ref()
+            .is_some_and(|id| r.get::<_, String>(0).ok().as_ref() != Some(id))
+            || (!f.history && (reversed || kind == "reversal"))
             || f.as_of.as_ref().is_some_and(|d| date > *d)
             || f.from.as_ref().is_some_and(|d| date < *d)
             || f.to.as_ref().is_some_and(|d| date > *d)
@@ -1387,10 +1394,31 @@ pub fn query(c: &Transaction<'_>, method: &str, input: Value) -> Result<Value, F
             catalog(c)?
                 .into_iter()
                 .filter(|a| f.include_archived || a["archived"] != true)
+                .filter(|a| f.id.as_ref().is_none_or(|id| a["id"] == *id))
+                .filter(|a| f.kind.as_ref().is_none_or(|kind| a["kind"] == *kind))
+                .filter(|a| {
+                    a["name"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_lowercase()
+                        .contains(&f.query.to_lowercase())
+                })
                 .collect(),
             &f,
         ),
         "finance.trades.list" => trades(c, &f),
+        "finance.trades.get" => {
+            if f.id.is_none() {
+                return Err(invalid("Investment event ID is required."));
+            }
+            let mut f = f;
+            f.history = true;
+            trades(c, &f)?["items"]
+                .as_array()
+                .and_then(|items| items.first())
+                .cloned()
+                .ok_or_else(missing)
+        }
         "finance.trades.export" => {
             let mut items = vec![];
             let mut f = f;

@@ -4,6 +4,7 @@
   const G = commonJS ? require('./planner-groups-model.js') : root.PlannerGroups;
   const P = commonJS ? require('./projects-model.js') : root.ProjectPlan;
   const N = commonJS ? require('./notes-model.js') : root.QuickNotes;
+  const F = commonJS ? require('./finance-agent.js') : root.NhipFinanceAgent;
   const catalog = {
     'tasks.list': ['date', 'query', 'completed', 'limit', 'offset', 'fields'],
     'tasks.get': ['id'],
@@ -59,6 +60,7 @@
     return { ...(revision ? { revision } : {}), items: rows, total: items.length, ...(offset + limit < items.length ? { nextOffset: offset + limit } : {}) };
   }
   function createAgent(adapters) {
+    Object.assign(catalog, F?.catalog);
     const revisions = {};
     function read(domain) {
       let value;
@@ -79,11 +81,17 @@
       if (method === 'help') {
         if (params.method) {
           if (!Object.hasOwn(catalog, params.method)) error('method_not_found', 'Unknown method.');
+          if (Object.hasOwn(F?.catalog || {}, params.method)) return F.help(params.method);
           return { method: params.method, params: catalog[params.method] };
         }
-        return { methods: Object.keys(catalog), usage: 'node tools/nhip-agent.cjs METHOD --key value; updates require --ifRevision from a read' };
+        return { methods: Object.keys(catalog), usage: 'node tools/nhip-agent.cjs METHOD --key value; workspace updates require their own --ifRevision; Finance mutations require --expectedDatabaseEpoch, numeric --ifRevision and stable --requestId from a native read' };
       }
       if (!Object.hasOwn(catalog, method)) error('method_not_found', 'Unknown method. Use help.');
+      if (method.startsWith('finance.')) {
+        F.validate(method, params);
+        if (!adapters.finance?.execute) error('native_unavailable', 'Finance requires the Cadence desktop app.');
+        return adapters.finance.execute(method, params);
+      }
       if (!params || typeof params !== 'object' || Array.isArray(params) || Object.keys(params).some(key => !catalog[method].includes(key))) error('invalid_params', 'Unknown parameter. Use help --method ' + method + '.');
       for (const key of ['completed', 'important']) if (params[key] !== undefined && typeof params[key] !== 'boolean') error('invalid_params', key + ' must be boolean.');
       if (params.level !== undefined && !['easy', 'medium', 'hard'].includes(params.level)) error('invalid_params', 'level must be easy, medium or hard.');
@@ -186,6 +194,7 @@
       catch (cause) { error(typeof cause.code === 'string' ? cause.code : 'invalid_params', cause.message || 'Invalid request.'); }
     } };
   }
+  Object.assign(catalog, F?.catalog);
   const api = { createAgent, catalog };
   if (commonJS) module.exports = api;
   else root.NhipAgent = api;

@@ -176,6 +176,16 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     getrandom::fill(&mut bytes).map_err(|error| std::io::Error::other(error.to_string()))?;
     let token: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
     let dir = app.path().app_config_dir()?;
+    #[cfg(debug_assertions)]
+    let dir = if crate::finance::qa::enabled() {
+        crate::finance::qa::endpoint_path()
+            .map_err(|_| std::io::Error::other("QA endpoint configuration required"))?
+            .parent()
+            .unwrap()
+            .to_path_buf()
+    } else {
+        dir
+    };
     std::fs::create_dir_all(&dir)?;
     let endpoint = json!({"protocol": 1, "port": port, "token": token, "pid": std::process::id()});
     let temporary = dir.join("agent.json.tmp");
@@ -191,6 +201,58 @@ pub fn start(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         }
     });
     Ok(())
+}
+
+// Fixed debug QA observation, never an IPC command or an Agent method.
+#[cfg(debug_assertions)]
+pub fn qa_overview(app: &AppHandle) -> Result<Value, String> {
+    if !crate::finance::qa::enabled() {
+        return Err("QA is disabled".into());
+    }
+    let state = app.state::<BridgeState>();
+    let id = format!(
+        "qa-overview-{}",
+        state.sequence.fetch_add(1, Ordering::SeqCst)
+    );
+    let (sender, receiver) = mpsc::channel();
+    state
+        .pending
+        .lock()
+        .map_err(|_| "QA state unavailable")?
+        .insert(id.clone(), sender);
+    let script = format!(
+        r#"(async()=>{{
+      document.querySelector('.nav-item[data-view="finance"]').click();
+      document.querySelector('[data-finance-view="overview"]').click();
+      for(let i=0;i<200;i++){{
+        await new Promise(r=>setTimeout(r,50));
+        const skip=[...document.querySelectorAll('#finance-content button')].find(b=>b.textContent==='Skip setup');
+        if(skip){{skip.click();continue;}}
+        const content=document.getElementById('finance-content'), status=document.getElementById('finance-status');
+        if(content?.textContent.includes('Financial overview') && !status?.textContent.includes('Loading')) {{
+          const assets=[...content.querySelectorAll('.finance-summary > div')].find(n=>n.querySelector('span')?.textContent==='Recorded assets');
+          return {{recordedAssets:assets?.querySelector('strong')?.textContent,status:status.textContent}};
+        }}
+      }} throw Error('QA Overview did not render');
+    }})().then(result=>window.__TAURI__.core.invoke('agent_reply',{{id:{id},response:{{ok:true,result}}}})).catch(()=>window.__TAURI__.core.invoke('agent_reply',{{id:{id},response:{{ok:false}}}}))"#,
+        id = serde_json::to_string(&id).unwrap()
+    );
+    let outcome = app
+        .get_webview_window(crate::MAIN)
+        .ok_or("QA WebView missing")?
+        .eval(script)
+        .map_err(|_| "QA eval failed")
+        .and_then(|_| {
+            receiver
+                .recv_timeout(Duration::from_secs(15))
+                .map_err(|_| "QA observation timed out")
+        });
+    state
+        .pending
+        .lock()
+        .map_err(|_| "QA state unavailable")?
+        .remove(&id);
+    outcome.map_err(String::from)
 }
 
 #[cfg(test)]

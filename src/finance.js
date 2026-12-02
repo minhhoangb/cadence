@@ -24,7 +24,7 @@
     const acknowledge = document.createElement('button'); acknowledge.type = 'button'; acknowledge.className = 'finance-button'; acknowledge.textContent = 'Acknowledge previous requests'; acknowledge.addEventListener('click', () => { window.FinanceClient.acknowledgeRetiredRequests(); recoveryControls(); });
     recovery.append(note, download, acknowledge);
   }
-  async function refresh(action) {
+  async function refresh(action, hint) {
     if (!active || !ready) return;
     const token = ++generation; retry.hidden = true;
     if (!controller) {
@@ -39,7 +39,7 @@
         : window.FinanceOverview.mount({ container: content, status, client: window.FinanceClient, mode: route, navigate });
     }
     const current = controller;
-    try { await current.refresh(); if (active && token === generation) { mountedEpoch = window.FinanceClient.getDatabaseEpoch?.() || mountedEpoch; recoveryControls(); if (action) await current.openAction?.(action); } }
+    try { await current.refresh(hint); if (active && token === generation) { mountedEpoch = window.FinanceClient.getDatabaseEpoch?.() || mountedEpoch; recoveryControls(); if (action) await current.openAction?.(action); } }
     catch (error) {
       if (!active || token !== generation) return;
       status.textContent = error.code === 'native_unavailable' ? 'Finance is available in the Cadence desktop app. Open the desktop app to continue.' : error.message || 'Finance could not load. Your data has been kept.';
@@ -69,7 +69,7 @@
       }).catch(error => { status.textContent = error.message; retry.hidden = false; });
       return;
     }
-    void refresh();
+    void refresh(undefined, hint);
   }); void refresh(); }
   function disposeView() { active = false; generation++; unsubscribe?.(); unsubscribe = null; controller?.dispose(); controller = null; }
   retry.addEventListener('click', () => { void refresh(); });

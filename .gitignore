@@ -22,4 +22,5 @@ output/
 /tools/*
 !/tools/serve.mjs
 !/tools/nhip-agent.cjs
+!/tools/finance-agent-recovery.cjs
 !/tools/*.test.cjs

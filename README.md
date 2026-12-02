@@ -41,9 +41,12 @@ The release executable is `src-tauri/target/release/cadence.exe`. The Windows in
 ```powershell
 npm run agent -- help
 npm run agent -- help --method tasks.update
+node tools/nhip-agent.cjs help --method finance.cashflow.create
 ```
 
-The CLI manages tasks, projects, and Quick Notes. Use `help --method METHOD` for parameters. Read current data before updating and pass its latest revision with `--ifRevision`. Finance agent methods are planned.
+The CLI manages tasks, projects, Quick Notes, and allowlisted Finance business operations. Use `help --method METHOD` for required parameters and types, then a filtered list and `get` before changing an item. Workspace updates use their own latest `--ifRevision`.
+
+Every Finance mutation requires the native `--expectedDatabaseEpoch`, numeric `--ifRevision`, and a stable `--requestId`. Money, quantities and FX stay exact strings; use `--input` for nested or multiline UTF-8 JSON. After an unknown write outcome, look up `finance.requests.get` with the original epoch and ID before an explicit unchanged retry; `--summary true` confirms oversized receipts. The CLI never mints a replacement ID or rebases guards. Secrets, connection configuration, restore, raw SQL and filesystem import/export are excluded. The transport remains authenticated loopback TCP; the desktop worker does not depend on an open WebView.
 
 ## Compatibility
 

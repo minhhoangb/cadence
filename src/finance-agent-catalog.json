@@ -1,0 +1,1632 @@
+{
+  "finance.status": {
+    "kind": "query",
+    "params": {},
+    "required": []
+  },
+  "finance.settings.get": {
+    "kind": "query",
+    "params": {},
+    "required": []
+  },
+  "finance.requests.get": {
+    "kind": "query",
+    "params": {
+      "requestId": "string",
+      "expectedDatabaseEpoch": "string",
+      "summary": "boolean"
+    },
+    "required": [
+      "requestId",
+      "expectedDatabaseEpoch"
+    ]
+  },
+  "finance.accounts.list": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "includeArchived": "boolean",
+      "asOf": "string",
+      "id": "string",
+      "query": "string"
+    },
+    "required": [],
+    "fields": [
+      "id",
+      "name",
+      "archived",
+      "kind",
+      "balance",
+      "balanceStatus",
+      "lastReconciledAt",
+      "negativeBalance",
+      "onBudget"
+    ]
+  },
+  "finance.accounts.get": {
+    "kind": "query",
+    "params": {
+      "id": "string",
+      "asOf": "string"
+    },
+    "required": [
+      "id"
+    ]
+  },
+  "finance.accounts.create": {
+    "kind": "mutation",
+    "params": {
+      "name": "string",
+      "kind": "string",
+      "onBudget": "boolean",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "name",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.accounts.update": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "name": "string",
+      "kind": "string",
+      "onBudget": "boolean",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "name",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.accounts.archive": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "archived": "boolean",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "archived",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.categories.list": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "includeArchived": "boolean",
+      "asOf": "string",
+      "id": "string",
+      "query": "string"
+    },
+    "required": [],
+    "fields": [
+      "id",
+      "name",
+      "archived",
+      "system"
+    ]
+  },
+  "finance.categories.get": {
+    "kind": "query",
+    "params": {
+      "id": "string",
+      "asOf": "string"
+    },
+    "required": [
+      "id"
+    ]
+  },
+  "finance.categories.create": {
+    "kind": "mutation",
+    "params": {
+      "name": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "name",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.categories.update": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "name": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "name",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.categories.archive": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "archived": "boolean",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "archived",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.accounts.previewReconcile": {
+    "kind": "query",
+    "params": {
+      "accountId": "string",
+      "amount": "string",
+      "date": "string"
+    },
+    "required": [
+      "accountId",
+      "amount",
+      "date"
+    ]
+  },
+  "finance.accounts.opening": {
+    "kind": "mutation",
+    "params": {
+      "accountId": "string",
+      "amount": "string",
+      "date": "string",
+      "reason": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "accountId",
+      "amount",
+      "date",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.accounts.reconcile": {
+    "kind": "mutation",
+    "params": {
+      "accountId": "string",
+      "amount": "string",
+      "date": "string",
+      "reason": "string",
+      "previewToken": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "accountId",
+      "amount",
+      "date",
+      "reason",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.cashflow.list": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "from": "string",
+      "to": "string",
+      "asOf": "string",
+      "accountId": "string",
+      "categoryId": "string",
+      "kind": "string",
+      "keyword": "string",
+      "history": "boolean"
+    },
+    "required": [],
+    "fields": [
+      "id",
+      "sequence",
+      "date",
+      "kind",
+      "amount",
+      "accountId",
+      "toAccountId",
+      "fee",
+      "categoryId",
+      "splits",
+      "incomeGroup",
+      "source",
+      "payee",
+      "note",
+      "refundLineId",
+      "createdAt",
+      "reversalOf",
+      "replacementOf",
+      "status",
+      "reason",
+      "assetId",
+      "debtId"
+    ]
+  },
+  "finance.cashflow.workspace": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "from": "string",
+      "to": "string",
+      "asOf": "string",
+      "accountId": "string",
+      "categoryId": "string",
+      "kind": "string",
+      "keyword": "string",
+      "history": "boolean"
+    },
+    "required": [],
+    "fields": [
+      "id",
+      "sequence",
+      "date",
+      "kind",
+      "amount",
+      "accountId",
+      "toAccountId",
+      "fee",
+      "categoryId",
+      "splits",
+      "incomeGroup",
+      "source",
+      "payee",
+      "note",
+      "refundLineId",
+      "createdAt",
+      "reversalOf",
+      "replacementOf",
+      "status",
+      "reason",
+      "assetId",
+      "debtId"
+    ],
+    "note": "Fields project transactions only; period totals keep their explicit scope."
+  },
+  "finance.cashflow.get": {
+    "kind": "query",
+    "params": {
+      "id": "string"
+    },
+    "required": [
+      "id"
+    ]
+  },
+  "finance.cashflow.create": {
+    "kind": "mutation",
+    "params": {
+      "kind": "string",
+      "accountId": "string",
+      "amount": "string",
+      "date": "string",
+      "toAccountId": "string?",
+      "fee": "string",
+      "categoryId": "string?",
+      "splits": "array",
+      "incomeGroup": "string",
+      "source": "string",
+      "payee": "string",
+      "note": "string",
+      "refundLineId": "string?",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "kind",
+      "accountId",
+      "amount",
+      "date",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.cashflow.update": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "entry": "object",
+      "reason": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "entry",
+      "reason",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.cashflow.void": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "reason": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "reason",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.cashflow.restore": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "reason": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "reason",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.cashflow.reclassify": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "categoryId": "string",
+      "splitLineId": "string",
+      "reason": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "categoryId",
+      "reason",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.cashflow.refund": {
+    "kind": "mutation",
+    "params": {
+      "lineId": "string",
+      "accountId": "string",
+      "amount": "string",
+      "date": "string",
+      "note": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "lineId",
+      "accountId",
+      "amount",
+      "date",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.transfers.create": {
+    "kind": "mutation",
+    "params": {
+      "accountId": "string",
+      "toAccountId": "string",
+      "amount": "string",
+      "date": "string",
+      "fee": "string",
+      "note": "string",
+      "categoryId": "string?",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "accountId",
+      "toAccountId",
+      "amount",
+      "date",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.recurring.list": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "id": "string"
+    },
+    "required": [],
+    "fields": [
+      "id",
+      "name",
+      "startDate",
+      "frequency",
+      "interval",
+      "entry",
+      "active"
+    ]
+  },
+  "finance.recurring.due": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "asOf": "string"
+    },
+    "required": [],
+    "fields": [
+      "ruleId",
+      "name",
+      "date",
+      "entry"
+    ]
+  },
+  "finance.recurring.create": {
+    "kind": "mutation",
+    "params": {
+      "name": "string",
+      "startDate": "string",
+      "frequency": "string",
+      "interval": "integer",
+      "entry": "object",
+      "active": "boolean",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "name",
+      "startDate",
+      "frequency",
+      "interval",
+      "entry",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.recurring.update": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "name": "string",
+      "startDate": "string",
+      "frequency": "string",
+      "interval": "integer",
+      "entry": "object",
+      "active": "boolean",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "name",
+      "startDate",
+      "frequency",
+      "interval",
+      "entry",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.recurring.confirm": {
+    "kind": "mutation",
+    "params": {
+      "ruleId": "string",
+      "date": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "ruleId",
+      "date",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.overview": {
+    "kind": "query",
+    "params": {
+      "asOf": "string",
+      "from": "string",
+      "to": "string"
+    },
+    "required": []
+  },
+  "finance.goals.history": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array"
+    },
+    "required": [],
+    "fields": [
+      "version",
+      "goal",
+      "createdAt"
+    ]
+  },
+  "finance.goals.save": {
+    "kind": "mutation",
+    "params": {
+      "monthlySpending": "string",
+      "baselineDate": "string",
+      "targetDate": "string",
+      "targetYear": "integer",
+      "horizonYears": "integer",
+      "inflation": "string",
+      "withdrawalRate": "string",
+      "expectedReturn": "string",
+      "monthlyContribution": "string",
+      "eligibleAccountIds": "array?",
+      "onboardingStep": "integer",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "monthlySpending",
+      "baselineDate",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.goals.preview": {
+    "kind": "query",
+    "params": {
+      "goal": "object",
+      "asOf": "string",
+      "eligibleNetAssets": "string"
+    },
+    "required": [
+      "goal"
+    ]
+  },
+  "finance.budget.get": {
+    "kind": "query",
+    "params": {
+      "month": "string",
+      "asOf": "string"
+    },
+    "required": [
+      "month"
+    ]
+  },
+  "finance.budget.categoryHistory": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "categoryId": "string"
+    },
+    "required": [
+      "categoryId"
+    ],
+    "fields": [
+      "id",
+      "date",
+      "amount",
+      "kind",
+      "createdAt",
+      "operationId",
+      "eventId",
+      "categoryId"
+    ]
+  },
+  "finance.budget.previewAllocation": {
+    "kind": "query",
+    "params": {
+      "month": "string",
+      "amount": "string",
+      "weights": "array"
+    },
+    "required": [
+      "month",
+      "amount",
+      "weights"
+    ]
+  },
+  "finance.budget.previewScopeTransfer": {
+    "kind": "query",
+    "params": {
+      "accountId": "string",
+      "date": "string",
+      "onBudget": "boolean",
+      "categoryId": "string?",
+      "reason": "string"
+    },
+    "required": [
+      "accountId",
+      "date",
+      "onBudget",
+      "reason"
+    ]
+  },
+  "finance.budget.assign": {
+    "kind": "mutation",
+    "params": {
+      "month": "string",
+      "categoryId": "string",
+      "amount": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "month",
+      "categoryId",
+      "amount",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.budget.transfer": {
+    "kind": "mutation",
+    "params": {
+      "month": "string",
+      "fromId": "string",
+      "toId": "string",
+      "amount": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "month",
+      "fromId",
+      "toId",
+      "amount",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.budget.setTarget": {
+    "kind": "mutation",
+    "params": {
+      "categoryId": "string",
+      "effectiveMonth": "string",
+      "type": "string",
+      "amount": "string",
+      "dueDate": "string?",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "categoryId",
+      "effectiveMonth",
+      "type",
+      "amount",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.budget.setRollover": {
+    "kind": "mutation",
+    "params": {
+      "categoryId": "string",
+      "effectiveMonth": "string",
+      "policy": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "categoryId",
+      "effectiveMonth",
+      "policy",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.budget.group.save": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "name": "string",
+      "position": "integer",
+      "hidden": "boolean",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "name",
+      "position",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.budget.category.create": {
+    "kind": "mutation",
+    "params": {
+      "name": "string",
+      "groupId": "string",
+      "position": "integer",
+      "hidden": "boolean",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "name",
+      "groupId",
+      "position",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.budget.category.update": {
+    "kind": "mutation",
+    "params": {
+      "categoryId": "string",
+      "groupId": "string",
+      "position": "integer",
+      "name": "string",
+      "hidden": "boolean",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "categoryId",
+      "groupId",
+      "position",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.budget.splitCategory": {
+    "kind": "mutation",
+    "params": {
+      "month": "string",
+      "categoryId": "string",
+      "name": "string",
+      "amount": "string",
+      "groupId": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "month",
+      "categoryId",
+      "name",
+      "amount",
+      "groupId",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.budget.applyAllocation": {
+    "kind": "mutation",
+    "params": {
+      "plan": "object",
+      "previewToken": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "plan",
+      "previewToken",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.budget.scopeTransfer": {
+    "kind": "mutation",
+    "params": {
+      "change": "object",
+      "previewToken": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "change",
+      "previewToken",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.assets.list": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "includeArchived": "boolean",
+      "id": "string",
+      "query": "string",
+      "kind": "string"
+    },
+    "required": [],
+    "fields": [
+      "id",
+      "name",
+      "kind",
+      "unit",
+      "symbol",
+      "exchange",
+      "priceSource",
+      "layer",
+      "fiEligible",
+      "annualRate",
+      "startDate",
+      "maturityDate",
+      "interestDate",
+      "archived"
+    ]
+  },
+  "finance.assets.get": {
+    "kind": "query",
+    "params": {
+      "id": "string"
+    },
+    "required": [
+      "id"
+    ]
+  },
+  "finance.assets.create": {
+    "kind": "mutation",
+    "params": {
+      "name": "string",
+      "kind": "string",
+      "unit": "string",
+      "symbol": "string",
+      "exchange": "string",
+      "priceSource": "string",
+      "layer": "string",
+      "fiEligible": "boolean",
+      "annualRate": "string?",
+      "startDate": "string?",
+      "maturityDate": "string?",
+      "interestDate": "string?",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "name",
+      "kind",
+      "unit",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.assets.update": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "name": "string",
+      "kind": "string",
+      "unit": "string",
+      "symbol": "string",
+      "exchange": "string",
+      "priceSource": "string",
+      "layer": "string",
+      "fiEligible": "boolean",
+      "annualRate": "string?",
+      "startDate": "string?",
+      "maturityDate": "string?",
+      "interestDate": "string?",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "name",
+      "kind",
+      "unit",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.assets.archive": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "archived": "boolean",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "archived",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.assets.value": {
+    "kind": "mutation",
+    "params": {
+      "assetId": "string",
+      "date": "string",
+      "price": "string",
+      "currency": "string",
+      "fx": "string?",
+      "source": "string",
+      "fxSource": "string",
+      "unit": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "assetId",
+      "date",
+      "price",
+      "source",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.trades.create": {
+    "kind": "mutation",
+    "params": {
+      "assetId": "string",
+      "kind": "string",
+      "date": "string",
+      "accountId": "string",
+      "categoryId": "string?",
+      "quantity": "string",
+      "price": "string",
+      "amount": "string",
+      "fee": "string",
+      "tax": "string",
+      "currency": "string",
+      "fx": "string?",
+      "fxSource": "string",
+      "external": "boolean",
+      "note": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "assetId",
+      "kind",
+      "date",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.trades.preview": {
+    "kind": "query",
+    "params": {
+      "method": "string",
+      "params": "object"
+    },
+    "required": [
+      "method",
+      "params"
+    ]
+  },
+  "finance.trades.update": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "entry": "object",
+      "reason": "string",
+      "previewToken": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "entry",
+      "reason",
+      "previewToken",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.trades.void": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "reason": "string",
+      "previewToken": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "reason",
+      "previewToken",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.trades.list": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "asOf": "string",
+      "from": "string",
+      "to": "string",
+      "assetId": "string",
+      "kind": "string",
+      "accountId": "string",
+      "history": "boolean"
+    },
+    "required": [],
+    "fields": [
+      "id",
+      "date",
+      "kind",
+      "entry",
+      "createdAt",
+      "reason",
+      "reversalOf",
+      "replacementOf",
+      "status"
+    ]
+  },
+  "finance.trades.get": {
+    "kind": "query",
+    "params": {
+      "id": "string"
+    },
+    "required": [
+      "id"
+    ]
+  },
+  "finance.portfolio.get": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "asOf": "string",
+      "from": "string",
+      "to": "string",
+      "assetId": "string",
+      "kind": "string",
+      "accountId": "string",
+      "history": "boolean"
+    },
+    "required": [],
+    "fields": [
+      "id",
+      "date",
+      "kind",
+      "entry",
+      "createdAt",
+      "reason",
+      "reversalOf",
+      "replacementOf",
+      "status"
+    ],
+    "note": "Fields project transactions; valuation totals and history remain global."
+  },
+  "finance.portfolio.snapshots": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "from": "string",
+      "to": "string"
+    },
+    "required": [],
+    "fields": [
+      "asOf",
+      "summary",
+      "positions",
+      "snapshotKey"
+    ]
+  },
+  "finance.debts.list": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "id": "string",
+      "asOf": "string"
+    },
+    "required": [],
+    "fields": [
+      "id",
+      "name",
+      "kind",
+      "creditor",
+      "note",
+      "assetIds",
+      "date",
+      "principal",
+      "mode",
+      "historyIncomplete",
+      "outstanding",
+      "terms"
+    ]
+  },
+  "finance.debts.get": {
+    "kind": "query",
+    "params": {
+      "id": "string",
+      "asOf": "string"
+    },
+    "required": [
+      "id"
+    ]
+  },
+  "finance.debts.schedule": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "id": "string",
+      "asOf": "string",
+      "fromDate": "string"
+    },
+    "required": [
+      "id"
+    ],
+    "fields": [
+      "date",
+      "principal",
+      "interest",
+      "fee",
+      "total",
+      "balance",
+      "paidPrincipal",
+      "paidInterest",
+      "paidFee",
+      "remaining",
+      "status"
+    ]
+  },
+  "finance.debts.payments": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "id": "string",
+      "asOf": "string",
+      "history": "boolean"
+    },
+    "required": [
+      "id"
+    ],
+    "fields": [
+      "id",
+      "date",
+      "entry",
+      "createdAt",
+      "reason",
+      "reversalOf",
+      "replacementOf",
+      "status",
+      "kind"
+    ]
+  },
+  "finance.debts.preview": {
+    "kind": "query",
+    "params": {
+      "method": "string",
+      "params": "object"
+    },
+    "required": [
+      "method",
+      "params"
+    ]
+  },
+  "finance.debts.create": {
+    "kind": "mutation",
+    "params": {
+      "name": "string",
+      "kind": "string",
+      "mode": "string",
+      "principal": "string",
+      "date": "string",
+      "terms": "object",
+      "creditor": "string",
+      "note": "string",
+      "assetIds": "array",
+      "accountId": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "name",
+      "kind",
+      "mode",
+      "principal",
+      "date",
+      "terms",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.debts.update": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "debt": "object",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "debt",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.debts.changeTerms": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "effectiveDate": "string",
+      "terms": "object",
+      "reason": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "effectiveDate",
+      "terms",
+      "reason",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.debts.pay": {
+    "kind": "mutation",
+    "params": {
+      "debtId": "string",
+      "date": "string",
+      "accountId": "string",
+      "principal": "string",
+      "interest": "string",
+      "fee": "string",
+      "categoryId": "string?",
+      "note": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "debtId",
+      "date",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.debts.correctOpening": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "principal": "string",
+      "reason": "string",
+      "previewToken": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "principal",
+      "reason",
+      "previewToken",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.debts.updatePayment": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "entry": "object",
+      "reason": "string",
+      "previewToken": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "entry",
+      "reason",
+      "previewToken",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.debts.voidPayment": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "reason": "string",
+      "previewToken": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "reason",
+      "previewToken",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.realIncome.get": {
+    "kind": "query",
+    "params": {
+      "month": "string",
+      "asOf": "string",
+      "purchase": "string",
+      "offset": "integer",
+      "limit": "integer",
+      "costOffset": "integer",
+      "costLimit": "integer",
+      "sourceOffset": "integer",
+      "sourceLimit": "integer",
+      "needsReview": "boolean"
+    },
+    "required": []
+  },
+  "finance.realIncome.saveProfile": {
+    "kind": "mutation",
+    "params": {
+      "effectiveMonth": "string",
+      "salary": "string",
+      "hoursPerWeek": "string",
+      "extraHoursMonth": "string",
+      "age": "string?",
+      "birthDate": "string?",
+      "expectedAge": "string?",
+      "freeTimeRatio": "string?",
+      "fixedHoursDaily": "string?",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "effectiveMonth",
+      "salary",
+      "hoursPerWeek",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.realIncome.saveCost": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "month": "string",
+      "itemKey": "string",
+      "name": "string",
+      "group": "string",
+      "mode": "string",
+      "amount": "string?",
+      "splitLineId": "string?",
+      "extraHours": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "month",
+      "name",
+      "mode",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.realIncome.saveReview": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "mode": "string",
+      "name": "string?",
+      "date": "string?",
+      "amount": "string?",
+      "splitLineId": "string?",
+      "valueGroup": "string",
+      "satisfaction": "string",
+      "alignment": "string",
+      "afterFi": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "mode",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.realIncome.removeCost": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.realIncome.removeReview": {
+    "kind": "mutation",
+    "params": {
+      "id": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "id",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  },
+  "finance.reports.get": {
+    "kind": "query",
+    "params": {
+      "id": "string",
+      "period": "string",
+      "from": "string",
+      "to": "string",
+      "asOf": "string",
+      "snapshotKey": "object"
+    },
+    "required": []
+  },
+  "finance.reports.list": {
+    "kind": "query",
+    "params": {
+      "offset": "integer",
+      "limit": "integer",
+      "fields": "array",
+      "period": "string",
+      "from": "string",
+      "to": "string"
+    },
+    "required": [],
+    "fields": [
+      "id",
+      "version",
+      "parentId",
+      "createdAt",
+      "published",
+      "sourceSnapshotKey",
+      "snapshotKey",
+      "newerDataAvailable",
+      "correctionLabel",
+      "range"
+    ]
+  },
+  "finance.reports.generate": {
+    "kind": "mutation",
+    "params": {
+      "period": "string",
+      "from": "string",
+      "to": "string",
+      "asOf": "string",
+      "snapshotKey": "object",
+      "parentId": "string",
+      "expectedDatabaseEpoch": "string",
+      "ifRevision": "integer",
+      "requestId": "string"
+    },
+    "required": [
+      "snapshotKey",
+      "expectedDatabaseEpoch",
+      "ifRevision",
+      "requestId"
+    ]
+  }
+}
