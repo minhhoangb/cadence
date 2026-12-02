@@ -1,3 +1,6 @@
+pub mod agent_api;
+#[cfg(test)]
+mod agent_api_tests;
 mod budget;
 mod cashflow;
 mod connection_validation;
@@ -118,6 +121,8 @@ struct EmptyParams {}
 struct ReceiptQuery {
     request_id: String,
     expected_database_epoch: String,
+    #[serde(default)]
+    summary: bool,
 }
 
 pub struct FinanceService {
@@ -191,7 +196,22 @@ impl FinanceService {
                 ).optional()?;
                 match receipt {
                     Some(raw) => {
-                        json!({"found":true,"response":serde_json::from_str::<Value>(&raw).map_err(|_| FinanceError::new("data_corrupt", "A Finance receipt is damaged."))?})
+                        let mut receipt = serde_json::from_str::<Value>(&raw).map_err(|_| {
+                            FinanceError::new("data_corrupt", "A Finance receipt is damaged.")
+                        })?;
+                        if input.summary {
+                            let source = &receipt["result"];
+                            let mut result = serde_json::Map::new();
+                            for key in ["id", "entityId", "version", "parentId", "voided"] {
+                                if let Some(value) = source.get(key) {
+                                    result.insert(key.into(), value.clone());
+                                }
+                            }
+                            receipt["result"] = Value::Object(result);
+                            json!({"found":true,"summary":true,"requestId":input.request_id,"originalResponseBytes":raw.len(),"response":receipt})
+                        } else {
+                            json!({"found":true,"response":receipt})
+                        }
                     }
                     None => json!({"found":false}),
                 }
@@ -337,6 +357,9 @@ fn with_service(
 fn response(result: Result<Value, FinanceError>) -> Value {
     result.unwrap_or_else(|error| json!({"ok":false,"error":error}))
 }
+fn emit_change(app: &tauri::AppHandle, saved: &Value) {
+    let _ = app.emit("finance-changed", json!({"databaseEpoch":saved["databaseEpoch"],"financeRevision":saved["financeRevision"],"marketRevision":saved["marketRevision"],"affectedScopes":saved["affectedScopes"]}));
+}
 
 #[tauri::command]
 pub async fn finance_query(app: tauri::AppHandle, request: QueryRequest) -> Value {
@@ -360,12 +383,17 @@ pub async fn finance_mutate(app: tauri::AppHandle, request: MutationRequest) -> 
     match tauri::async_runtime::spawn_blocking(move || {
         let result = with_service(&app, |service| service.mutate(request));
         if let Ok(ref saved) = result {
-            let _ = app.emit("finance-changed", json!({"databaseEpoch":saved["databaseEpoch"],"financeRevision":saved["financeRevision"],"marketRevision":saved["marketRevision"],"affectedScopes":saved["affectedScopes"]}));
+            emit_change(&app, saved);
         }
         response(result)
-    }).await {
+    })
+    .await
+    {
         Ok(value) => value,
-        Err(_) => response(Err(FinanceError::new("outcome_unknown", "Finance save stopped; look up the request before retrying."))),
+        Err(_) => response(Err(FinanceError::new(
+            "outcome_unknown",
+            "Finance save stopped; look up the request before retrying.",
+        ))),
     }
 }
 

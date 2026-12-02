@@ -310,6 +310,12 @@ pub fn query(c: &Transaction<'_>, method: &str, input: Value) -> Result<Value, F
             #[serde(deny_unknown_fields)]
             struct List {
                 #[serde(default)]
+                period: Option<String>,
+                #[serde(default)]
+                from: Option<String>,
+                #[serde(default)]
+                to: Option<String>,
+                #[serde(default)]
                 offset: u32,
                 #[serde(default = "limit")]
                 limit: u32,
@@ -317,14 +323,35 @@ pub fn query(c: &Transaction<'_>, method: &str, input: Value) -> Result<Value, F
                 fields: Vec<String>,
             }
             let p: List = params(input)?;
+            if p.period.as_ref().is_some_and(|v| {
+                !["daily", "weekly", "monthly", "yearly", "custom"].contains(&v.as_str())
+            }) {
+                return Err(FinanceError::invalid("Unknown report period."));
+            }
+            for d in [&p.from, &p.to].into_iter().flatten() {
+                cashflow::date(d)?;
+            }
+            if p.from
+                .as_ref()
+                .zip(p.to.as_ref())
+                .is_some_and(|(a, b)| a > b)
+            {
+                return Err(FinanceError::invalid("Start date must precede end date."));
+            }
             if p.limit == 0 || p.limit > 100 {
                 return Err(FinanceError::invalid("Page size must be 1–100."));
             }
-            let total: i64 =
-                c.query_row("SELECT count(*) FROM report_snapshots", [], |r| r.get(0))?;
-            let mut stmt=c.prepare("SELECT id FROM report_snapshots ORDER BY created_at DESC,rowid DESC LIMIT ?1 OFFSET ?2")?;
+            const FILTER: &str = "(?1 IS NULL OR json_extract(payload,'$.range.period')=?1) AND (?2 IS NULL OR json_extract(payload,'$.range.to')>=?2) AND (?3 IS NULL OR json_extract(payload,'$.range.from')<=?3)";
+            let total: i64 = c.query_row(
+                &format!("SELECT count(*) FROM report_snapshots WHERE {FILTER}"),
+                sql![p.period, p.from, p.to],
+                |r| r.get(0),
+            )?;
+            let mut stmt=c.prepare(&format!("SELECT id FROM report_snapshots WHERE {FILTER} ORDER BY created_at DESC,rowid DESC LIMIT ?4 OFFSET ?5"))?;
             let mut items = vec![];
-            for id in stmt.query_map(sql![p.limit, p.offset], |r| r.get::<_, String>(0))? {
+            for id in stmt.query_map(sql![p.period, p.from, p.to, p.limit, p.offset], |r| {
+                r.get::<_, String>(0)
+            })? {
                 let mut v = saved(c, &id?)?;
                 v["range"] = v["report"]["range"].clone();
                 v.as_object_mut().unwrap().remove("report");

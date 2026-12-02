@@ -176,6 +176,7 @@ fn main() {
             agent::agent_reply,
             finance::finance_query,
             finance::finance_mutate,
+            finance::agent_api::finance_agent,
             finance::finance_connect
         ])
         .on_window_event(|window, event| {

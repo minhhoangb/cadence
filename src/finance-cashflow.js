@@ -33,7 +33,7 @@
   function mount({ container, status, client, navigate }) {
     const doc = container.ownerDocument;
     const filters = { ...monthRange(businessDate().slice(0, 7)), limit: 20, offset: 0, keyword: '', history: false };
-    let state, disposed = false, generation = 0, context = null, previousFocus, lastUndo = null;
+    let state, disposed = false, generation = 0, context = null, previousFocus, lastUndo = null, openingSnapshot = null;
     let accounts = [], categories = [];
     const dialog = doc.createElement('dialog');
     dialog.className = 'finance-dialog'; dialog.setAttribute('aria-labelledby', 'finance-dialog-title');
@@ -42,20 +42,24 @@
     function button(label, action, className = 'finance-button') { const b = el('button', label, className); b.type = 'button'; b.addEventListener('click', action); return b; }
     const report = error => { status.textContent = error.message || 'Finance could not complete this action.'; };
     function run(action) { return () => { Promise.resolve().then(action).catch(report); }; }
-    function guarded(fn) { return run(async () => { await choices(); fn(); }); }
+    function guarded(fn) { return run(async () => { const snapshot = state; await choices(); if (disposed) return; openingSnapshot = snapshot; try { fn(); } finally { openingSnapshot = null; } }); }
     function money(value) { return formatMoney(value ?? '0'); }
     function accountName(id) { return accounts.find(a => a.id === id)?.name || id; }
     function categoryName(id) { return categories.find(c => c.id === id)?.name || id; }
     function mergeChoices(target, incoming) { const map = new Map(target.map(v => [v.id, v])); for (const v of incoming) map.set(v.id, v); return [...map.values()]; }
     async function choices() {
-      for (const [method, target] of [['accounts', accounts], ['categories', categories]]) {
-        let list = target;
+      let snapshot = null; const loaded = {};
+      for (const method of ['accounts', 'categories']) {
+        let list = [];
         for (let offset = 0; offset !== null;) {
           const response = await client.query(`finance.${method}.list`, { includeArchived: true, offset, limit: 100 });
+          if (snapshot && (snapshot.databaseEpoch !== response.databaseEpoch || snapshot.financeRevision !== response.financeRevision)) throw Error('Finance changed while loading choices. Open this action again.');
+          snapshot = response;
           list = mergeChoices(list, response.result.items); offset = response.result.nextOffset;
         }
-        if (method === 'accounts') accounts = list; else categories = list;
+        loaded[method] = list;
       }
+      accounts = loaded.accounts; categories = loaded.categories;
     }
     function field(body, label, name, value = '', type = 'text') {
       const wrapper = el('label', undefined, 'finance-field'); wrapper.append(el('span', label));
@@ -75,20 +79,22 @@
     function categorySelect(body, name = 'categoryId', selected = 'category-unknown') { return select(body, 'Category', name, categories.filter(a => !a.archived || a.id === selected).map(a => [a.id, a.name + (a.archived ? ' (archived)' : '')]), selected); }
     function amountField(body, label, name, value = '') { const input = field(body, label, name, value); input.inputMode = 'numeric'; input.placeholder = 'Whole VND, e.g. 100000'; return input; }
     function open(title, submitLabel = 'Save') {
+      const inherited = dialog.open && context ? { guards: { ...context.guards }, snapshot: context.originSnapshot } : null;
+      const sourceSnapshot = openingSnapshot || state;
       if (!dialog.open) previousFocus = doc.activeElement;
       const form = el('form'); const header = el('header'); const heading = el('h2', title); heading.id = 'finance-dialog-title'; header.append(heading);
       const body = el('div', undefined, 'finance-dialog-body'); const error = el('p', '', 'finance-form-error'); error.setAttribute('role', 'alert');
       const footer = el('footer'); const cancel = button('Cancel', () => { if (!context?.busy && !context?.uncertain) dialog.close(); });
       const save = el('button', submitLabel, 'finance-button finance-primary'); save.type = 'submit';
       footer.append(cancel, save); form.append(header, body, error, footer); dialog.replaceChildren(form);
-      const ctx = { form, body, error, footer, save, cancel, guards: { expectedDatabaseEpoch: state.databaseEpoch, ifRevision: state.financeRevision }, composing: false, busy: false, uncertain: false, attempt: null };
+      const ctx = { form, body, error, footer, save, cancel, guards: inherited?.guards || { expectedDatabaseEpoch: sourceSnapshot.databaseEpoch, ifRevision: sourceSnapshot.financeRevision }, originSnapshot: inherited?.snapshot || sourceSnapshot, composing: false, busy: false, uncertain: false, attempt: null };
       context = ctx;
       form.addEventListener('compositionstart', () => { ctx.composing = true; });
       form.addEventListener('compositionend', () => { ctx.composing = false; });
       form.addEventListener('keydown', event => { if (event.key === 'Enter' && (event.isComposing || event.keyCode === 229 || ctx.composing)) event.preventDefault(); });
       form.addEventListener('submit', event => { event.preventDefault(); if (!ctx.composing) void submit(ctx); });
       if (!dialog.open) dialog.showModal();
-      queueMicrotask(() => { if (context === ctx) body.querySelector('input,select,textarea')?.focus(); });
+      queueMicrotask(() => { if (context === ctx) { body.querySelector('input,select,textarea')?.focus(); if (ctx.build && ctx.guards.ifRevision !== state.financeRevision) staleDraft(ctx, ctx.originSnapshot); } });
       return ctx;
     }
     dialog.addEventListener('cancel', event => { if (context?.busy || context?.uncertain) event.preventDefault(); });
@@ -102,6 +108,7 @@
     }
     async function submit(ctx, retryAttempt = false) {
       if (ctx !== context || ctx.busy || ctx.previewBusy || (ctx.uncertain && !retryAttempt) || !ctx.build) return;
+      if (ctx.stale && !retryAttempt) { ctx.error.textContent = 'Compare the latest data before saving this stale draft.'; return; }
       ctx.error.textContent = '';
       try {
         if (!retryAttempt) {
@@ -135,23 +142,15 @@
           retry.dataset.retrySave = ''; retry.hidden = true; ctx.footer.append(retry);
         } else {
           ctx.uncertain = false; lock(ctx, false); ctx.error.textContent = error.message;
-          if (error.code === 'stale_revision' || error.code === 'stale_database_epoch') {
-            if (!ctx.footer.querySelector('[data-refresh-draft]')) {
-              const reload = button('Refresh data', run(async () => {
-                const current = await client.query('finance.cashflow.workspace', filters);
-                state = current; accounts = mergeChoices(accounts, current.result.accounts.items); categories = mergeChoices(categories, current.result.categories.items);
-                ctx.guards = { expectedDatabaseEpoch: current.databaseEpoch, ifRevision: current.financeRevision }; ctx.attempt = null;
-                ctx.error.textContent = 'Data refreshed. Review your draft before saving again.';
-              })); reload.dataset.refreshDraft = ''; ctx.footer.append(reload);
-            }
-          }
+          if (error.code === 'stale_revision') { staleDraft(ctx, ctx.originSnapshot); await refresh({}); }
+          if (error.code === 'stale_database_epoch') { ctx.error.textContent = 'Finance was restored. This draft cannot be replayed in the new database.'; await client.query('finance.status').catch(report); }
         }
       }
     }
     function entryEditor(kind, original = null, rule = null) {
       const e = original || { kind, accountId: 'account-default', amount: '', date: businessDate(), incomeGroup: 'active', fee: '0', note: '' };
       const title = rule ? (rule.id ? 'Edit recurring rule' : 'New recurring rule') : original ? 'Edit transaction' : kind === 'transfer' ? 'Transfer money' : kind === 'income' ? 'Add income' : 'Add expense';
-      const ctx = open(title); const b = ctx.body;
+      const ctx = open(title); const b = ctx.body; ctx.sourceId = rule?.id || original?.id; ctx.sourceCatalog = rule?.id ? 'recurring' : null;
       let name, frequency, interval, active;
       if (rule) { name = field(b, 'Rule name', 'ruleName', rule.name); frequency = select(b, 'Repeat', 'frequency', [['monthly', 'Monthly'], ['weekly', 'Weekly'], ['daily', 'Daily']], rule.frequency || 'monthly'); interval = field(b, 'Every (periods)', 'interval', rule.interval || '1', 'number'); interval.min = '1'; active = field(b, 'Rule active', 'active', '', 'checkbox'); active.checked = rule.active !== false; }
       const account = accountSelect(b, 'accountId', e.accountId);
@@ -193,6 +192,7 @@
     }
     function actionDialog(title, method, params, undo) {
       const ctx = open(title, method === 'finance.recurring.confirm' ? 'Record occurrence' : 'Save change');
+      ctx.sourceId = params.id;
       ctx.body.append(el('p', 'This change is recorded in the journal. Existing history is retained.', 'muted'));
       const reason = method === 'finance.recurring.confirm' ? null : field(ctx.body, 'Reason', 'reason', params.reason || '');
       ctx.build = () => ({ method, params: { ...params, ...(reason ? { reason: reason.value } : {}) } }); ctx.undo = undo;
@@ -240,6 +240,7 @@
     }
     function namedEditor(type, item) {
       const ctx = open(item ? `Edit ${type === 'accounts' ? 'account' : 'category'}` : `New ${type === 'accounts' ? 'account' : 'category'}`);
+      ctx.sourceCatalog = type; ctx.sourceId = item?.id;
       const name = field(ctx.body, 'Name', 'name', item?.name || ''); name.required = true;
       const kind = type === 'accounts' ? select(ctx.body, 'Type', 'kind', [['cash', 'Cash'], ['bank', 'Bank'], ['wallet', 'Wallet'], ['broker', 'Broker cash']], item?.kind || 'cash') : null;
       const onBudget = kind ? field(ctx.body, 'Include cash in Budget', 'onBudget', '', 'checkbox') : null;
@@ -261,8 +262,10 @@
       }
     }
     async function ruleManager() {
-      const list = []; for (let offset = 0; offset !== null;) { const page = await client.query('finance.recurring.list', { offset, limit: 100 }); list.push(...page.result.items); offset = page.result.nextOffset; }
-      const ctx = open('Recurring drafts'); ctx.save.hidden = true; ctx.cancel.textContent = 'Close';
+      const snapshot = state, list = []; let revision = null;
+      for (let offset = 0; offset !== null;) { const page = await client.query('finance.recurring.list', { offset, limit: 100 }); if (revision && (page.databaseEpoch !== revision.databaseEpoch || page.financeRevision !== revision.financeRevision)) throw Error('Finance changed while loading rules. Open this action again.'); revision = page; list.push(...page.result.items); offset = page.result.nextOffset; }
+      if (disposed) return;
+      openingSnapshot = snapshot; const ctx = open('Recurring drafts'); openingSnapshot = null; ctx.save.hidden = true; ctx.cancel.textContent = 'Close';
       ctx.body.append(el('p', 'Rules create due drafts. Income and expenses enter the ledger only after you record an occurrence.', 'muted'));
       ctx.body.append(button('+ Recurring income', () => entryEditor('income', null, {})), button('+ Recurring expense', () => entryEditor('expense', null, {})));
       for (const rule of list) { const row = el('div', undefined, 'finance-manage-row'); row.append(el('span', `${rule.name} · ${rule.frequency} · ${rule.active ? 'Active' : 'Paused'}`), button('Edit rule', () => entryEditor(rule.entry.kind, rule.entry, rule))); ctx.body.append(row); }
@@ -329,9 +332,51 @@
         const more = button('More due drafts', run(async () => { const response = await client.query('finance.recurring.due', { offset, limit: 20 }); addDue(response.result.items); offset = response.result.nextOffset; more.hidden = offset === null; })); more.hidden = offset === null; section.append(more); container.append(section);
       }
     }
-    async function refresh() {
+    function staleDraft(ctx, previous) {
+      ctx.stale = true;
+      if (ctx.staleNotice) return;
+      const notice = el('section', undefined, 'finance-draft-stale');
+      const message = el('p', 'Draft is stale. Finance changed in another writer. Your input has been kept.');
+      message.id = 'finance-cashflow-stale-message'; message.setAttribute('role', 'status'); ctx.form.setAttribute('aria-describedby', message.id);
+      const comparison = el('p', '', 'finance-caption');
+      const accept = button('Use latest revision', () => {
+        if (context !== ctx || ctx.busy || ctx.uncertain) return;
+        if (!ctx.compared || ctx.compared.financeRevision !== state.financeRevision) { comparison.textContent = 'Finance changed again. Compare the latest data.'; return; }
+        ctx.guards = { expectedDatabaseEpoch: ctx.compared.databaseEpoch, ifRevision: ctx.compared.financeRevision };
+        ctx.attempt = null; ctx.stale = false; ctx.error.textContent = ''; notice.remove(); ctx.staleNotice = null; ctx.form.removeAttribute('aria-describedby'); ctx.save.focus();
+      }); accept.disabled = true;
+      const compare = button('Compare latest data', async () => {
+        if (context !== ctx || ctx.busy || ctx.uncertain || ctx.previewBusy) return;
+        compare.disabled = true; accept.disabled = true;
+        try {
+          const current = await client.query('finance.cashflow.workspace', filters);
+          let source = null;
+          if (ctx.sourceId) {
+            source = await client.query(ctx.sourceCatalog ? `finance.${ctx.sourceCatalog}.list` : 'finance.cashflow.get', { id: ctx.sourceId, ...(ctx.sourceCatalog && ctx.sourceCatalog !== 'recurring' ? { includeArchived: true } : {}) });
+            if (ctx.sourceCatalog) source = { ...source, result: source.result.items[0] };
+          }
+          if (disposed || context !== ctx || ctx.busy || ctx.uncertain) return;
+          if (current.databaseEpoch !== ctx.guards.expectedDatabaseEpoch || source && (source.databaseEpoch !== current.databaseEpoch || source.financeRevision !== current.financeRevision)) throw Error('Finance changed while comparing. Reload Finance before continuing.');
+          if (state.financeRevision > current.financeRevision) throw Error('Finance changed again. Compare the latest data.');
+          state = current; ctx.compared = current;
+          comparison.textContent = `Recorded cash: ${money(previous.result.summary.totalCash)} → ${money(current.result.summary.totalCash)}.` + (ctx.sourceCatalog ? ` Saved ${ctx.sourceCatalog}: ${source?.result?.name || 'Unavailable'} · ${source?.result?.kind || source?.result?.frequency || ''}. Review your draft values above.` : source ? ` Saved transaction: ${money(source.result.amount)} · ${source.result.status}. Your draft values are above.` : ' Review your draft against the refreshed balances.');
+          render(); accept.disabled = false;
+        } catch (error) { if (context === ctx) comparison.textContent = error.message; }
+        finally { if (context === ctx) compare.disabled = false; }
+      });
+      notice.append(message, comparison, compare, accept); ctx.body.append(notice); ctx.staleNotice = notice;
+    }
+    async function refresh(hint) {
       if (disposed) return;
-      if (dialog.open) { status.textContent = 'Finance changed. Your open draft has been kept; saving checks its revision.'; return; }
+      if (dialog.open) {
+        const ctx = context;
+        if (!hint || ctx?.busy || ctx?.uncertain || ctx?.previewBusy || hint.financeRevision === ctx?.guards.ifRevision) return;
+        const token = ++generation, previous = state, current = await client.query('finance.cashflow.workspace', filters);
+        if (disposed || token !== generation || context !== ctx || !dialog.open || current.databaseEpoch !== ctx.guards.expectedDatabaseEpoch || ctx.busy || ctx.uncertain) return;
+        state = current; render();
+        if (current.financeRevision !== ctx.guards.ifRevision && ctx.build) { staleDraft(ctx, previous); status.textContent = 'Draft is stale. Compare the latest data; your input has been kept.'; }
+        return;
+      }
       const token = ++generation; status.textContent = 'Loading cash flow…'; container.setAttribute('aria-busy', 'true');
       try {
         const response = await client.query('finance.cashflow.workspace', filters);

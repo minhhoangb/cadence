@@ -18,14 +18,89 @@ pub fn database_path() -> Result<PathBuf, FinanceError> {
     }
     Ok(path.join("finance.sqlite3"))
 }
+pub fn endpoint_path() -> Result<PathBuf, FinanceError> {
+    let file = PathBuf::from(
+        std::env::var("NHIP_FINANCE_QA_AGENT_FILE")
+            .map_err(|_| relay_client::failure("qa_config_required"))?,
+    );
+    if file != database_path()?.with_file_name("agent.json") {
+        return Err(relay_client::failure("qa_config_required"));
+    }
+    Ok(file)
+}
+fn validate_fixture(
+    root: &std::path::Path,
+    origin: &str,
+    files: &[PathBuf],
+) -> Result<(), FinanceError> {
+    let bad = || relay_client::failure("qa_config_required");
+    if !root.is_absolute() || !root.is_dir() || root.join("finance.sqlite3").exists() {
+        return Err(bad());
+    }
+    let marker: Value =
+        serde_json::from_slice(&std::fs::read(root.join("qa-fixture.json")).map_err(|_| bad())?)
+            .map_err(|_| bad())?;
+    if marker["purpose"] != "cadence-finance-native-qa" {
+        return Err(bad());
+    }
+    let url = reqwest::Url::parse(origin).map_err(|_| bad())?;
+    if url.scheme() != "http"
+        || url.host_str() != Some("127.0.0.1")
+        || url.port().is_none()
+        || url.path() != "/"
+        || url.query().is_some()
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err(bad());
+    }
+    let canonical = root.canonicalize().map_err(|_| bad())?;
+    for f in files {
+        if !f.is_absolute()
+            || f.canonicalize().map_err(|_| bad())?.parent() != Some(canonical.as_path())
+            || std::fs::read(f).map_err(|_| bad())?.is_empty()
+        {
+            return Err(bad());
+        }
+    }
+    Ok(())
+}
 pub fn enable(app: &tauri::AppHandle) -> Result<(), FinanceError> {
     if !std::env::args().any(|a| a == "--finance-qa-smoke") {
+        if app.config().identifier == "com.personal.oceanworkspace.financeqa" {
+            return Err(relay_client::failure("qa_config_required"));
+        }
         return Ok(());
     }
     if app.config().identifier != "com.personal.oceanworkspace.financeqa" {
         return Err(relay_client::failure("qa_profile_required"));
     }
-    database_path()?;
+    let root = database_path()?.parent().unwrap().to_path_buf();
+    let origin = std::env::var("NHIP_FINANCE_QA_RELAY")
+        .map_err(|_| relay_client::failure("qa_config_required"))?;
+    let files = [
+        "NHIP_FINANCE_QA_BOOTSTRAP_FILE",
+        "NHIP_FINANCE_QA_WEBHOOK_FILE",
+    ]
+    .map(|key| {
+        std::env::var(key)
+            .map(PathBuf::from)
+            .map_err(|_| relay_client::failure("qa_config_required"))
+    })
+    .into_iter()
+    .collect::<Result<Vec<_>, _>>()?;
+    validate_fixture(&root, &origin, &files)?;
+    endpoint_path()?;
+    if std::env::var("NHIP_FINANCE_QA_F9").as_deref() == Ok("1") {
+        for key in ["NHIP_FINANCE_QA_NODE", "NHIP_FINANCE_QA_CLI"] {
+            let p = PathBuf::from(
+                std::env::var(key).map_err(|_| relay_client::failure("qa_config_required"))?,
+            );
+            if !p.is_absolute() || !p.is_file() {
+                return Err(relay_client::failure("qa_config_required"));
+            }
+        }
+    }
     ENABLED.store(true, Ordering::SeqCst);
     Ok(())
 }
@@ -38,6 +113,170 @@ fn wait(mut condition: impl FnMut() -> bool) -> Result<(), FinanceError> {
         std::thread::sleep(Duration::from_millis(100));
     }
     Err(relay_client::failure("qa_timeout"))
+}
+fn cli_call(method: &str, input: Value) -> Result<Value, FinanceError> {
+    #[cfg(windows)]
+    use std::os::windows::process::CommandExt;
+    use std::{
+        io::Write,
+        process::{Command, Stdio},
+    };
+    let mut c = Command::new(
+        std::env::var("NHIP_FINANCE_QA_NODE")
+            .map_err(|_| relay_client::failure("qa_config_required"))?,
+    );
+    c.arg(
+        std::env::var("NHIP_FINANCE_QA_CLI")
+            .map_err(|_| relay_client::failure("qa_config_required"))?,
+    )
+    .args([method, "--input", "-"])
+    .env("NHIP_AGENT_FILE", endpoint_path()?)
+    .stdin(Stdio::piped())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null());
+    #[cfg(windows)]
+    c.creation_flags(0x08000000);
+    let mut child = c
+        .spawn()
+        .map_err(|_| relay_client::failure("qa_cli_launch"))?;
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(serde_json::to_string_pretty(&input).unwrap().as_bytes())
+        .map_err(|_| relay_client::failure("qa_cli_input"))?;
+    let output = child
+        .wait_with_output()
+        .map_err(|_| relay_client::failure("qa_cli_wait"))?;
+    let response: Value = serde_json::from_slice(&output.stdout)
+        .map_err(|_| relay_client::failure("qa_cli_response"))?;
+    if !output.status.success() || response["ok"] != true {
+        return Err(relay_client::failure("qa_cli_operation"));
+    }
+    Ok(response)
+}
+fn cli_write(method: &str, mut p: Value, id: &str) -> Result<Value, FinanceError> {
+    let s = cli_call("finance.status", json!({}))?;
+    p["expectedDatabaseEpoch"] = s["databaseEpoch"].clone();
+    p["ifRevision"] = s["financeRevision"].clone();
+    p["requestId"] = json!(id);
+    cli_call(method, p)
+}
+fn cli_smoke(
+    app: &tauri::AppHandle,
+    send: &impl Fn(i64, &str) -> Result<(), FinanceError>,
+) -> Result<Value, FinanceError> {
+    let status = cli_call("status", json!({}))?;
+    if status["result"]["identifier"] != "com.personal.oceanworkspace.financeqa"
+        || status["result"]["ready"] != false
+        || app.get_webview_window("main").is_some()
+    {
+        return Err(relay_client::failure("qa_cli_profile_or_closed_window"));
+    }
+    let view = cli_call("finance.overview", json!({}))?;
+    if view["result"]["summary"]["totalCash"] != "-70000"
+        || cli_call("status", json!({}))?["result"]["ready"] != true
+    {
+        return Err(relay_client::failure("qa_cli_reopen"));
+    }
+    let payload = json!({"kind":"expense","accountId":"account-default","amount":"17","date":cashflow::today(),"note":"Cà phê QA\nDòng hai"});
+    let state = cli_call("finance.status", json!({}))?;
+    let mut p = payload.clone();
+    p["expectedDatabaseEpoch"] = state["databaseEpoch"].clone();
+    p["ifRevision"] = state["financeRevision"].clone();
+    p["requestId"] = json!("native-f9-stable");
+    let created = cli_call("finance.cashflow.create", p.clone())?;
+    if cli_call("finance.cashflow.create", p)? != created {
+        return Err(relay_client::failure("qa_cli_idempotency"));
+    }
+    let receipt = cli_call(
+        "finance.requests.get",
+        json!({"expectedDatabaseEpoch":state["databaseEpoch"],"requestId":"native-f9-stable"}),
+    )?;
+    if receipt["result"]["response"] != created {
+        return Err(relay_client::failure("qa_cli_receipt"));
+    }
+    let mut replacement = payload;
+    replacement["amount"] = json!("19");
+    let corrected = cli_write(
+        "finance.cashflow.update",
+        json!({"id":created["result"]["id"],"entry":replacement,"reason":"Native QA correction"}),
+        "native-f9-edit",
+    )?;
+    cli_write(
+        "finance.cashflow.void",
+        json!({"id":corrected["result"]["id"],"reason":"Native QA void"}),
+        "native-f9-void",
+    )?;
+    app.get_webview_window("main")
+        .ok_or_else(|| relay_client::failure("qa_window_missing"))?
+        .close()
+        .map_err(|_| relay_client::failure("qa_window_close"))?;
+    wait(|| app.get_webview_window("main").is_none())?;
+    send(6, "cf 2k")?;
+    wait(|| {
+        with_service(app, |s| {
+            Ok(json!(
+                s.query(QueryRequest {
+                    method: "finance.accounts.list".into(),
+                    params: json!({})
+                })?["result"]["items"][0]["balance"]
+                    == "-72000"
+            ))
+        })
+        .unwrap_or(json!(false))
+            == true
+    })?;
+    if cli_call("finance.overview", json!({}))?["result"]["summary"]["totalCash"] != "-72000" {
+        return Err(relay_client::failure("qa_cli_worker_snapshot"));
+    }
+    let dom = crate::agent::qa_overview(app)
+        .map_err(|_| relay_client::failure("qa_overview_observation"))?;
+    if dom["ok"] != true || dom["result"]["recordedAssets"] != "-72,000 ₫" {
+        return Err(relay_client::failure("qa_overview_wrong_display"));
+    }
+    Ok(
+        json!({"cliReopenedWebview":true,"cliCrud":true,"cliReceiptRetry":true,"closedWorkerSynced":true,"overviewRenderedCurrentCash":true,"finalCash":"-72000","sourceCommands":4}),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn qa_fixture_configuration_is_required_and_never_falls_back() {
+        let root = std::env::temp_dir().join(format!(
+            "cadence-f9-config-{}",
+            storage::new_epoch().unwrap()
+        ));
+        std::fs::create_dir_all(&root).unwrap();
+        assert!(validate_fixture(&root, "http://127.0.0.1:12345", &[]).is_err());
+        std::fs::write(
+            root.join("qa-fixture.json"),
+            r#"{"purpose":"cadence-finance-native-qa"}"#,
+        )
+        .unwrap();
+        let credential = root.join("key.fixture");
+        std::fs::write(&credential, "fixture-only").unwrap();
+        assert!(validate_fixture(&root, "http://127.0.0.1:12345", &[credential.clone()]).is_ok());
+        for origin in [
+            "https://example.com",
+            "http://localhost:12345",
+            "http://127.0.0.1",
+            "http://127.0.0.1:12345/?token=x",
+        ] {
+            assert!(validate_fixture(&root, origin, &[credential.clone()]).is_err());
+        }
+        assert!(validate_fixture(
+            &root,
+            "http://127.0.0.1:12345",
+            &[root.join("missing.fixture")]
+        )
+        .is_err());
+        std::fs::write(root.join("finance.sqlite3"), "not-a-fresh-fixture").unwrap();
+        assert!(validate_fixture(&root, "http://127.0.0.1:12345", &[credential]).is_err());
+        std::fs::remove_dir_all(root).unwrap();
+    }
 }
 pub fn start(app: tauri::AppHandle) {
     if !enabled() {
@@ -215,6 +454,10 @@ pub fn start(app: tauri::AppHandle) {
             if balance != "-70000" {
                 return Err(relay_client::failure("qa_wrong_balance"));
             }
+            let mut f9 = json!({});
+            if std::env::var("NHIP_FINANCE_QA_F9").as_deref() == Ok("1") {
+                f9 = cli_smoke(&app, &send)?;
+            }
             crate::show_main(&app);
             wait(|| app.get_webview_window("main").is_some())?;
             let started = Instant::now();
@@ -224,7 +467,7 @@ pub fn start(app: tauri::AppHandle) {
                 return Err(relay_client::failure("qa_slow_shutdown"));
             }
             Ok(
-                json!({"ok":true,"profile":"com.personal.oceanworkspace.financeqa","sourceCommands":3,"balance":balance,"closedWebviewKeptSync":true,"reopened":true,"workerStopped":true,"stopMs":stop_ms,"pausedPermitRecovered":true,"authoritativeReceiptRecovered":true,"pausedPrivacyCleared":true,"ruleMirrorRecovered":true}),
+                json!({"ok":true,"profile":"com.personal.oceanworkspace.financeqa","sourceCommands":3,"balance":balance,"closedWebviewKeptSync":true,"reopened":true,"workerStopped":true,"stopMs":stop_ms,"pausedPermitRecovered":true,"authoritativeReceiptRecovered":true,"pausedPrivacyCleared":true,"ruleMirrorRecovered":true,"f9":f9}),
             )
         })();
         let report = result.unwrap_or_else(|e| json!({"ok":false,"error":e.code}));

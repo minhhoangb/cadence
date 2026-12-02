@@ -6,6 +6,8 @@ const os = require('node:os');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
 const { createAgent, catalog } = require('../src/agent-api.js');
+const finance = require('../src/finance-agent.js');
+const { financeRequest } = require('./finance-agent-recovery.cjs');
 const MAX = 1024 * 1024;
 const fail = (code, message) => Object.assign(new Error(message), { code });
 function parseArgs(args) {
@@ -21,13 +23,16 @@ function parseArgs(args) {
     }
     if (Object.hasOwn(params, key)) throw fail('invalid_params', 'Duplicate parameter: ' + key);
     let value = raw;
-    if (['completed', 'important'].includes(key)) {
+    const financeType = finance.schemas[method]?.params[key]?.replace('?', '');
+    if (['completed', 'important'].includes(key) || financeType === 'boolean') {
       if (!['true', 'false'].includes(raw)) throw fail('invalid_params', key + ' must be boolean true or false.');
       value = raw === 'true';
-    } else if (['limit', 'offset'].includes(key)) {
-      if (!/^\d+$/.test(raw)) throw fail('invalid_params', key + ' must be a nonnegative integer.');
+    } else if (['limit', 'offset'].includes(key) || financeType === 'integer') {
+      if (!/^-?\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) throw fail('invalid_params', key + ' must be a safe integer.');
       value = Number(raw);
-    } else if (['dates', 'days', 'groupIds', 'fields'].includes(key)) {
+    } else if (financeType === 'object') {
+      try { value = JSON.parse(raw); } catch { throw fail('invalid_params', 'Expected a JSON object.'); }
+    } else if (['dates', 'days', 'groupIds', 'fields'].includes(key) || financeType === 'array') {
       try { value = JSON.parse(raw); } catch { throw fail('invalid_params', key + ' must be a JSON array.'); }
       if (!Array.isArray(value)) throw fail('invalid_params', key + ' must be a JSON array.');
     }
@@ -38,13 +43,15 @@ function parseArgs(args) {
     if (input !== '-' && fs.statSync(input).size > MAX) throw fail('invalid_params', 'Input exceeds 1 MiB.');
     raw = fs.readFileSync(input === '-' ? 0 : input, 'utf8').replace(/^\uFEFF/, '');
     if (Buffer.byteLength(raw) > MAX) throw fail('invalid_params', 'Input exceeds 1 MiB.');
-    const value = JSON.parse(raw);
+    let value;
+    try { value = JSON.parse(raw); } catch { throw fail('invalid_params', 'Input must contain valid JSON.'); }
     if (!value || Array.isArray(value) || typeof value !== 'object') throw fail('invalid_params', 'Input must be a JSON parameter object.');
     for (const [key, item] of Object.entries(value)) {
       if (Object.hasOwn(params, key)) throw fail('invalid_params', 'Duplicate parameter: ' + key);
       Object.defineProperty(params, key, { value: item, enumerable: true, configurable: true });
     }
   }
+  if (method.startsWith('finance.')) finance.validate(method, params, false);
   return { method, params };
 }
 function discoveryFile() {
@@ -110,22 +117,24 @@ async function run(args) {
   if (method === 'help' || method === '--help') return { ok: true, result: createAgent({}).execute('help', params) };
   if (method === 'start') { await launch(); await waitForEndpoint(); return { ok: true, result: { started: true } }; }
   if (method !== 'status' && !Object.hasOwn(catalog, method)) throw fail('method_not_found', 'Unknown method. Use help.');
+  if (method.startsWith('finance.')) finance.validate(method, params);
   let endpoint;
   try { endpoint = loadEndpoint(); }
   catch (cause) { if (process.env.NHIP_AGENT_FILE) throw cause; await launch(); endpoint = await waitForEndpoint(); }
-  try { return await request(endpoint, method, params); }
+  const send = current => method.startsWith('finance.') ? financeRequest(discoveryFile(), method, params, () => request(current, method, params)) : request(current, method, params);
+  try { return await send(endpoint); }
   catch (cause) {
     if (cause.code !== 'unavailable') throw cause;
     if (process.env.NHIP_AGENT_FILE) throw cause;
     await launch();
-    return request(await waitForEndpoint(), method, params);
+    return send(await waitForEndpoint());
   }
 }
 if (require.main === module) run(process.argv.slice(2)).then(response => {
   process.stdout.write(JSON.stringify(response) + '\n');
   if (!response.ok) process.exitCode = 1;
 }).catch(cause => {
-  process.stdout.write(JSON.stringify({ ok: false, error: { code: cause.code || 'invalid_params', message: cause.message } }) + '\n');
+  process.stdout.write(JSON.stringify({ ok: false, error: { code: cause.code || 'invalid_params', message: cause.code ? cause.message : 'Could not read valid CLI input.', ...(cause.requestId ? { requestId: cause.requestId, expectedDatabaseEpoch: cause.expectedDatabaseEpoch } : {}) } }) + '\n');
   process.exitCode = 1;
 });
 module.exports = { parseArgs, request, run };

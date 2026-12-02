@@ -1022,6 +1022,10 @@ fn transactions(c: &Connection, f: &Filter) -> Result<Value, FinanceError> {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ListOptions {
     #[serde(default)]
+    id: Option<String>,
+    #[serde(default)]
+    query: String,
+    #[serde(default)]
     offset: u32,
     #[serde(default = "limit")]
     limit: u32,
@@ -1041,15 +1045,19 @@ fn named_list(c: &Connection, accounts: bool, o: ListOptions) -> Result<Value, F
     let cutoff = o.as_of.unwrap_or_else(today);
     date(&cutoff)?;
     let table = if accounts { "accounts" } else { "categories" };
-    let total: i64 = c.query_row(
-        &format!("SELECT count(*) FROM {table} WHERE (?1 OR archived=0)"),
-        [o.include_archived],
-        |r| r.get(0),
-    )?;
-    let mut stmt=c.prepare(&format!("SELECT id,name,archived,{} FROM {table} WHERE (?1 OR archived=0) ORDER BY {}id LIMIT ?2 OFFSET ?3",if accounts{"kind"}else{"system"},if accounts{"CASE WHEN id='account-default' THEN 0 ELSE 1 END,"}else{"system DESC,"}))?;
-    let mut rows = stmt.query(sql![o.include_archived, o.limit, o.offset])?;
+    let query = text(&o.query, 200, false)?.to_lowercase();
+    let mut stmt=c.prepare(&format!("SELECT id,name,archived,{} FROM {table} WHERE (?1 OR archived=0) AND (?2 IS NULL OR id=?2) ORDER BY {}id",if accounts{"kind"}else{"system"},if accounts{"CASE WHEN id='account-default' THEN 0 ELSE 1 END,"}else{"system DESC,"}))?;
+    let mut rows = stmt.query(sql![o.include_archived, o.id])?;
     let mut items = vec![];
+    let mut total = 0;
     while let Some(r) = rows.next()? {
+        if !r.get::<_, String>(1)?.to_lowercase().contains(&query) {
+            continue;
+        }
+        total += 1;
+        if total <= i64::from(o.offset) || items.len() >= o.limit as usize {
+            continue;
+        }
         let id: String = r.get(0)?;
         let mut v = json!({"id":id,"name":r.get::<_,String>(1)?,"archived":r.get::<_,bool>(2)?});
         if accounts {
@@ -1146,6 +1154,8 @@ pub fn query(c: &Connection, method: &str, input: Value) -> Result<Value, Financ
                 c,
                 true,
                 ListOptions {
+                    id: None,
+                    query: String::new(),
                     offset: 0,
                     limit: 100,
                     fields: vec![],
@@ -1157,6 +1167,8 @@ pub fn query(c: &Connection, method: &str, input: Value) -> Result<Value, Financ
                 c,
                 false,
                 ListOptions {
+                    id: None,
+                    query: String::new(),
                     offset: 0,
                     limit: 100,
                     fields: vec![],
@@ -1202,6 +1214,8 @@ struct Confirm {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct DueOptions {
+    #[serde(default)]
+    id: Option<String>,
     #[serde(default)]
     as_of: Option<String>,
     #[serde(default)]
@@ -1355,7 +1369,10 @@ fn rules(c: &Connection, o: DueOptions) -> Result<Value, FinanceError> {
             "Page size must be between 1 and 100.",
         ));
     }
-    let all = load_rules(c)?;
+    let all = load_rules(c)?
+        .into_iter()
+        .filter(|r| o.id.as_ref().is_none_or(|id| id == &r.id))
+        .collect::<Vec<_>>();
     let total = all.len() as i64;
     let items=all.into_iter().skip(o.offset as usize).take(o.limit as usize).map(|r|json!({"id":r.id,"name":r.name,"startDate":r.start,"frequency":r.frequency,"interval":r.interval,"entry":r.entry,"active":r.active})).collect();
     Ok(page(items, total, o.offset, o.limit))
