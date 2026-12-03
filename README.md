@@ -9,7 +9,7 @@ A personal workspace for planning, notes, and finances. Built for Windows with R
 
 Cadence runs in the system tray. Press **Ctrl+Shift+Space** to toggle the window; use **Quit** in the tray menu to exit.
 
-Live market providers, Telegram integration, and Relax are planned and are not available yet.
+Finance includes CoinGecko/Frankfurter price adapters, an opt-in native worker, and a durable Telegram relay service. Public provider access and isolated fixtures have been checked; authenticated provider keys and actual Telegram delivery, pairing, 23:00 learning, hosting/TLS and offsite operations still require separate live verification. Relax remains planned.
 
 ## Development
 
@@ -31,8 +31,14 @@ node tools/serve.mjs
 ```powershell
 npm test
 cargo test --offline --manifest-path src-tauri/Cargo.toml
+cargo test --offline --manifest-path crates/finance-input/Cargo.toml
+cargo test --offline --manifest-path services/nhip-telegram/Cargo.toml
+npm run build -- --debug --no-bundle
+npm run build -- --no-bundle
 npm run build
 ```
+
+Finance lists use pages of at most 100 rows. Reports keep their complete source history; detail tables paginate and CSV/JSON/print exports yield during generation. Native report/full-archive operations may take longer on large histories. Full-report UI requests allow up to 120 seconds without automatic retry; the Agent transport retains its bounded response size.
 
 The release executable is `src-tauri/target/release/cadence.exe`. The Windows installer is generated in `src-tauri/target/release/bundle/nsis/`.
 

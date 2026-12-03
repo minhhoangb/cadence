@@ -68,7 +68,7 @@
       const asset=select(c.body,'Asset','assetId',state.result.positions.filter(a=>!a.archived).map(a=>[a.id,a.name]),v.assetId||a?.id),type=select(c.body,'Event','kind',['buy','sell','dividend','reinvest','opening','split','stock_dividend','adjustment'].map(k=>[k,k.replaceAll('_',' ')]),v.kind||kind);if(old){asset.disabled=true;type.disabled=true;asset.dataset.fixed='true';type.dataset.fixed='true';}
       const date=field(c.body,'Business date','date',v.date||today,'date');date.max=today;date.required=true;
       const dynamic=el('div');c.body.append(dynamic);let fields={};
-      function draw(){dynamic.replaceChildren();fields={};const k=type.value;
+      function draw(){dynamic.replaceChildren();fields={};const k=type.value;if(!old)dialog.querySelector('#finance-portfolio-dialog-title').textContent='Record '+k.replaceAll('_',' ');
         if(['buy','sell','opening','reinvest','split','stock_dividend','adjustment'].includes(k))fields.quantity=field(dynamic,k==='split'?'Split multiplier (2 = two for one)':'Quantity / signed adjustment','quantity',v.quantity||'');
         if(['buy','sell','opening','reinvest'].includes(k))fields.price=field(dynamic,'Execution price per unit','price',v.price||'');
         if(['dividend','reinvest','adjustment'].includes(k))fields.amount=field(dynamic,k==='adjustment'?'Signed book cost change (VND)':'Gross dividend received (VND)','amount',v.amount||'');

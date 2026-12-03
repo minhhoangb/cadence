@@ -265,7 +265,7 @@ fn live(c: &Transaction<'_>, r: &Range) -> Result<Value, FinanceError> {
         investment["period"][name] = json!(cashflow::money_string(a - b)?);
     }
     v["history"] = json!(history);
-    v["sourceEvents"] = json!(source);
+    v["sourceEvents"] = Value::Array(source);
     v["investment"] = investment;
     v["budget"] = super::budget::get(c, &at[..7], at)?;
     v["realIncome"] = super::real_income::report(c, from, to, at)?;

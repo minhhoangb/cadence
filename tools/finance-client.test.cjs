@@ -129,3 +129,7 @@ test('an authoritative epoch transition notifies consumers before query continua
 test('successful restore preserves a safety download receipt after epoch invalidation',async()=>{
  const client=createFinanceClient({invoke:async command=>command==='finance_query'?{ok:true,databaseEpoch:'db-A',financeRevision:0,marketRevision:0,result:{}}:{ok:true,databaseEpoch:'db-B',financeRevision:1,marketRevision:0,result:{restored:true,safetyBackupId:'abc'}}});await client.query('finance.status');const events=[];client.subscribe(e=>events.push(e));await client.mutate('finance.backup.restore',{dataHex:'00',previewToken:'preview'},options);assert.equal(events[0].authoritative,true);assert.equal(events.at(-1).restoreCompleted,true);assert.deepEqual(client.getLastRestore(),{databaseEpoch:'db-B',backupId:'abc'});
 });
+test('complete reports and archives have time to finish without automatic retry',async()=>{
+ let calls=0;const client=createFinanceClient({timeoutMs:5,invoke:async()=>{calls++;await new Promise(r=>setTimeout(r,20));return{ok:true,databaseEpoch:'db-A',financeRevision:1,marketRevision:0,result:{sourceEvents:[{id:'last'}]}};}});
+ const response=await client.query('finance.reports.get');assert.equal(response.result.sourceEvents[0].id,'last');assert.equal(calls,1);
+});

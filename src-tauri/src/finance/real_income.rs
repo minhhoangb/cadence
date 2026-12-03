@@ -530,11 +530,34 @@ pub fn query(c: &Connection, method: &str, input: Value) -> Result<Value, Financ
     }
     let mut sources = vec![];
     let mut stmt=c.prepare("SELECT l.id FROM expense_lines l JOIN events e ON e.id=l.event_id WHERE substr(e.business_date,1,7)=?1 AND e.business_date<=?2 AND NOT EXISTS(SELECT 1 FROM events r WHERE r.reversal_of=e.id) ORDER BY e.business_date DESC,e.sequence DESC,l.rowid")?;
+    let mut source_total = 0u64;
+    let mut links = c.prepare("SELECT old_line_id FROM real_income_line_successors UNION SELECT new_line_id FROM real_income_line_successors")?;
+    let linked = links
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<BTreeSet<_>, _>>()?;
     for id in stmt.query_map(sql![m, at], |r| r.get::<_, String>(0))? {
-        if let Some(s) = source(c, &id?, &at)? {
-            sources.push(s);
+        let id = id?;
+        // Only families with corrections can have ambiguous active successors.
+        let has_links = linked.contains(&id);
+        let selected =
+            source_total >= u64::from(p.source_offset) && sources.len() < p.source_limit as usize;
+        let resolved = if has_links || selected {
+            source(c, &id, &at)?
+        } else {
+            None
+        };
+        if has_links && resolved.is_none() {
+            continue;
+        }
+        source_total += 1;
+        if selected {
+            if let Some(s) = resolved {
+                sources.push(s);
+            }
         }
     }
+    let source_next = u64::from(p.source_offset) + sources.len() as u64;
+    let source_page = json!({"items":sources,"total":source_total,"nextOffset":if source_next < source_total {Some(source_next)} else {None}});
     let mut profiles = vec![];
     let mut stmt=c.prepare("SELECT id,payload,created_at FROM real_income_profiles ORDER BY effective_month DESC,sequence DESC")?;
     for r in stmt.query_map([], |r| {
@@ -566,7 +589,7 @@ pub fn query(c: &Connection, method: &str, input: Value) -> Result<Value, Financ
     let reference = json!({"active":cashflow::money_string(income[0])?,"scalable":cashflow::money_string(income[1])?,"passive":cashflow::money_string(income[2])?,"total":cashflow::money_string(income.iter().sum())?,"month":m,"asOf":at});
     let meta = storage::metadata(c)?;
     Ok(
-        json!({"month":m,"asOf":at,"profile":prof.map(|(_,p)|p),"profiles":profiles,"wage":w,"energy":en,"incomeReference":reference,"costs":page(cost_rows,p.cost_offset,p.cost_limit),"reviews":page(reviews,p.offset,p.limit),"sourceLines":page(sources,p.source_offset,p.source_limit),"snapshotKey":{"databaseEpoch":meta.database_epoch,"financeRevision":meta.finance_revision,"marketRevision":meta.market_revision,"formulaVersion":7,"businessCutoff":at,"valuationAsOf":at,"timezone":"Asia/Ho_Chi_Minh","scopeHash":scope}}),
+        json!({"month":m,"asOf":at,"profile":prof.map(|(_,p)|p),"profiles":profiles,"wage":w,"energy":en,"incomeReference":reference,"costs":page(cost_rows,p.cost_offset,p.cost_limit),"reviews":page(reviews,p.offset,p.limit),"sourceLines":source_page,"snapshotKey":{"databaseEpoch":meta.database_epoch,"financeRevision":meta.finance_revision,"marketRevision":meta.market_revision,"formulaVersion":7,"businessCutoff":at,"valuationAsOf":at,"timezone":"Asia/Ho_Chi_Minh","scopeHash":scope}}),
     )
 }
 #[derive(Deserialize)]

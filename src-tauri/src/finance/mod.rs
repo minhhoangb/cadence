@@ -16,6 +16,10 @@ mod money;
 mod portfolio;
 #[cfg(debug_assertions)]
 pub mod qa;
+#[cfg(debug_assertions)]
+mod qa_f10;
+#[cfg(any(test, debug_assertions))]
+mod qa_fixtures;
 mod real_income;
 mod relay_client;
 mod reports;
@@ -405,6 +409,8 @@ mod cashflow_tests;
 mod debts_tests;
 #[cfg(test)]
 mod exchange_tests;
+#[cfg(test)]
+mod f10_tests;
 #[cfg(test)]
 mod goals_tests;
 #[cfg(test)]
