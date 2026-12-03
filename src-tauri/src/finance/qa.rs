@@ -34,7 +34,9 @@ fn validate_fixture(
     files: &[PathBuf],
 ) -> Result<(), FinanceError> {
     let bad = || relay_client::failure("qa_config_required");
-    if !root.is_absolute() || !root.is_dir() || root.join("finance.sqlite3").exists() {
+    let restart = std::env::var("NHIP_FINANCE_QA_RESTART").as_deref() == Ok("1");
+    if !root.is_absolute() || !root.is_dir() || (root.join("finance.sqlite3").exists() && !restart)
+    {
         return Err(bad());
     }
     let marker: Value =
@@ -42,6 +44,22 @@ fn validate_fixture(
             .map_err(|_| bad())?;
     if marker["purpose"] != "cadence-finance-native-qa" {
         return Err(bad());
+    }
+    if restart {
+        let proof: Value = serde_json::from_slice(
+            &std::fs::read(root.join("f10-restart.json")).map_err(|_| bad())?,
+        )
+        .map_err(|_| bad())?;
+        let db = rusqlite::Connection::open_with_flags(
+            root.join("finance.sqlite3"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .map_err(|_| bad())?;
+        if proof["databaseEpoch"] != storage::metadata(&db)?.database_epoch
+            || proof["purpose"] != "cadence-f10-restart"
+        {
+            return Err(bad());
+        }
     }
     let url = reqwest::Url::parse(origin).map_err(|_| bad())?;
     if url.scheme() != "http"
@@ -90,6 +108,11 @@ pub fn enable(app: &tauri::AppHandle) -> Result<(), FinanceError> {
     .into_iter()
     .collect::<Result<Vec<_>, _>>()?;
     validate_fixture(&root, &origin, &files)?;
+    if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").map(PathBuf::from)
+        != Some(root.join("webview"))
+    {
+        return Err(relay_client::failure("qa_config_required"));
+    }
     endpoint_path()?;
     if std::env::var("NHIP_FINANCE_QA_F9").as_deref() == Ok("1") {
         for key in ["NHIP_FINANCE_QA_NODE", "NHIP_FINANCE_QA_CLI"] {
@@ -114,7 +137,7 @@ fn wait(mut condition: impl FnMut() -> bool) -> Result<(), FinanceError> {
     }
     Err(relay_client::failure("qa_timeout"))
 }
-fn cli_call(method: &str, input: Value) -> Result<Value, FinanceError> {
+pub(super) fn cli_call(method: &str, input: Value) -> Result<Value, FinanceError> {
     #[cfg(windows)]
     use std::os::windows::process::CommandExt;
     use std::{
@@ -151,11 +174,14 @@ fn cli_call(method: &str, input: Value) -> Result<Value, FinanceError> {
     let response: Value = serde_json::from_slice(&output.stdout)
         .map_err(|_| relay_client::failure("qa_cli_response"))?;
     if !output.status.success() || response["ok"] != true {
-        return Err(relay_client::failure("qa_cli_operation"));
+        return Err(relay_client::failure(&format!(
+            "qa_cli_{method}_{}",
+            response["error"]["code"].as_str().unwrap_or("operation")
+        )));
     }
     Ok(response)
 }
-fn cli_write(method: &str, mut p: Value, id: &str) -> Result<Value, FinanceError> {
+pub(super) fn cli_write(method: &str, mut p: Value, id: &str) -> Result<Value, FinanceError> {
     let s = cli_call("finance.status", json!({}))?;
     p["expectedDatabaseEpoch"] = s["databaseEpoch"].clone();
     p["ifRevision"] = s["financeRevision"].clone();
@@ -284,6 +310,9 @@ pub fn start(app: tauri::AppHandle) {
     }
     std::thread::spawn(move || {
         let result = (|| -> Result<Value, FinanceError> {
+            if std::env::var("NHIP_FINANCE_QA_RESTART").as_deref() == Ok("1") {
+                return super::qa_f10::restart(&app);
+            }
             let origin = std::env::var("NHIP_FINANCE_QA_RELAY")
                 .map_err(|_| relay_client::failure("qa_config_required"))?;
             let bootstrap = std::fs::read_to_string(
@@ -458,6 +487,11 @@ pub fn start(app: tauri::AppHandle) {
             if std::env::var("NHIP_FINANCE_QA_F9").as_deref() == Ok("1") {
                 f9 = cli_smoke(&app, &send)?;
             }
+            let f10 = if std::env::var("NHIP_FINANCE_QA_F10").as_deref() == Ok("1") {
+                super::qa_f10::scenario(&app)?
+            } else {
+                json!(null)
+            };
             crate::show_main(&app);
             wait(|| app.get_webview_window("main").is_some())?;
             let started = Instant::now();
@@ -467,7 +501,7 @@ pub fn start(app: tauri::AppHandle) {
                 return Err(relay_client::failure("qa_slow_shutdown"));
             }
             Ok(
-                json!({"ok":true,"profile":"com.personal.oceanworkspace.financeqa","sourceCommands":3,"balance":balance,"closedWebviewKeptSync":true,"reopened":true,"workerStopped":true,"stopMs":stop_ms,"pausedPermitRecovered":true,"authoritativeReceiptRecovered":true,"pausedPrivacyCleared":true,"ruleMirrorRecovered":true,"f9":f9}),
+                json!({"ok":true,"profile":"com.personal.oceanworkspace.financeqa","sourceCommands":3,"balance":balance,"closedWebviewKeptSync":true,"reopened":true,"workerStopped":true,"stopMs":stop_ms,"pausedPermitRecovered":true,"authoritativeReceiptRecovered":true,"pausedPrivacyCleared":true,"ruleMirrorRecovered":true,"f9":f9,"f10":f10}),
             )
         })();
         let report = result.unwrap_or_else(|e| json!({"ok":false,"error":e.code}));

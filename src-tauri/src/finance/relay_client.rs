@@ -140,6 +140,45 @@ impl RelayClient {
 mod tests {
     use super::*;
     #[test]
+    fn silent_relay_times_out_without_exposing_credentials_or_changing_ledger() {
+        use std::{net::TcpListener, time::Instant};
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            let mut bytes = [0u8; 4096];
+            let _ = socket.read(&mut bytes);
+            std::thread::sleep(Duration::from_secs(9));
+        });
+        let s = FinanceService::open(std::path::Path::new(":memory:")).unwrap();
+        let before = storage::metadata(&s.database.lock().unwrap().connection).unwrap();
+        let started = Instant::now();
+        let error = RelayClient {
+            endpoint,
+            credential: "qa-timeout-secret-never-print".into(),
+        }
+        .call("GET", "status", json!({}))
+        .unwrap_err();
+        assert_eq!(error.code, "relay_unavailable");
+        assert!(!error.message.contains("qa-timeout-secret"));
+        assert!(
+            started.elapsed() >= Duration::from_secs(7)
+                && started.elapsed() < Duration::from_secs(12)
+        );
+        let db = s.database.lock().unwrap();
+        let after = storage::metadata(&db.connection).unwrap();
+        assert_eq!(before.database_epoch, after.database_epoch);
+        assert_eq!(before.finance_revision, after.finance_revision);
+        assert_eq!(
+            db.connection
+                .query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
+                .unwrap(),
+            "ok"
+        );
+        drop(db);
+        server.join().unwrap();
+    }
+    #[test]
     fn credentials_and_redirect_paths_are_never_urls() {
         for url in [
             "http://relay.example",

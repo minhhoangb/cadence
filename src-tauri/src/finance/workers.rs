@@ -4,6 +4,26 @@ static CANCELLED: AtomicBool = AtomicBool::new(false);
 pub fn cancelled() -> bool {
     CANCELLED.load(Ordering::SeqCst)
 }
+fn change_key(meta: &storage::Metadata, mut status: Value) -> Value {
+    status.as_object_mut().map(|s| s.remove("lastSync"));
+    json!([
+        meta.database_epoch,
+        meta.finance_revision,
+        meta.market_revision,
+        status
+    ])
+}
+fn notification_key(c: &rusqlite::Connection) -> Result<Value, FinanceError> {
+    let mut status = telegram_sync::status(c)?;
+    let mut q = c.prepare("SELECT provider,status FROM market_status ORDER BY provider")?;
+    let providers = q
+        .query_map([], |r| {
+            Ok(json!({"provider":r.get::<_,String>(0)?,"status":r.get::<_,String>(1)?}))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    status["marketProviders"] = json!(providers);
+    Ok(change_key(&storage::metadata(c)?, status))
+}
 use std::{
     sync::Condvar,
     thread::{self, JoinHandle},
@@ -31,44 +51,49 @@ impl Workers {
                 let exists = super::database_path(&app).is_ok_and(|p| p.exists());
                 if exists {
                     let result = with_service(&app, |s| {
-                        let (auto, telegram) = {
+                        let (auto, telegram, before) = {
                             let db = s
                                 .database
                                 .lock()
                                 .map_err(|_| relay_client::failure("storage_error"))?;
+                            let telegram = telegram_sync::status(&db.connection)?;
+                            let before = notification_key(&db.connection)?;
                             (
                                 market::query(&db.connection)?["autoPrices"] == true,
-                                telegram_sync::status(&db.connection)?,
+                                telegram,
+                                before,
                             )
                         };
-                        let mut changed = false;
-                        if auto {
-                            let result = market::refresh_auto(s)?;
-                            changed = result["result"]["updated"].as_u64().unwrap_or(0) > 0;
-                        }
-                        if telegram["enabled"] == true {
-                            if let Err(e) = telegram_sync::cycle(s) {
-                                let db = s
-                                    .database
-                                    .lock()
-                                    .map_err(|_| relay_client::failure("storage_error"))?;
-                                db.connection.execute(
-                                    "UPDATE relay_state SET error_code=?1 WHERE id=1",
-                                    [&e.code],
-                                )?;
-                                return Err(e);
+                        let mut relay_error = None;
+                        let result = (|| -> Result<Value, FinanceError> {
+                            if auto {
+                                market::refresh_auto(s)?;
                             }
-                            changed = true;
-                        }
-                        if changed {
+                            if telegram["enabled"] == true {
+                                if let Err(e) = telegram_sync::cycle(s) {
+                                    relay_error = Some(e.code.clone());
+                                    return Err(e);
+                                }
+                            }
+                            Ok(json!({}))
+                        })();
+                        {
                             let db = s
                                 .database
                                 .lock()
                                 .map_err(|_| relay_client::failure("storage_error"))?;
                             let m = storage::metadata(&db.connection)?;
-                            let _=app.emit("finance-changed",json!({"databaseEpoch":m.database_epoch,"financeRevision":m.finance_revision,"marketRevision":m.market_revision,"affectedScopes":["portfolio","overview","reports","settings"]}));
+                            if let Some(ref code) = relay_error {
+                                db.connection.execute(
+                                    "UPDATE relay_state SET error_code=?1 WHERE id=1",
+                                    [code],
+                                )?;
+                            }
+                            if before != notification_key(&db.connection)? {
+                                let _=app.emit("finance-changed",json!({"databaseEpoch":m.database_epoch,"financeRevision":m.finance_revision,"marketRevision":m.market_revision,"affectedScopes":["portfolio","overview","reports","settings"]}));
+                            }
                         }
-                        Ok(json!({}))
+                        result
                     });
                     failures = if result.is_err() {
                         (failures + 1).min(6)
@@ -96,6 +121,57 @@ impl Workers {
         if let Some(thread) = self.join.lock().unwrap().take() {
             let _ = thread.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn no_op_sync_does_not_refresh_views_but_real_changes_do() {
+        let m = storage::Metadata {
+            database_epoch: "qa-A".into(),
+            finance_revision: 10,
+            market_revision: 2,
+        };
+        let before = change_key(
+            &m,
+            json!({"paused":true,"lastSync":1,"remote":{"pending":0},"rules":{"ruleRevision":1}}),
+        );
+        let status =
+            json!({"paused":true,"lastSync":2,"remote":{"pending":0},"rules":{"ruleRevision":1}});
+        assert_eq!(before, change_key(&m, status.clone()));
+        for key in ["finance", "market", "epoch", "status"] {
+            let mut m = m.clone();
+            let mut s = status.clone();
+            match key {
+                "finance" => m.finance_revision += 1,
+                "market" => m.market_revision += 1,
+                "epoch" => m.database_epoch = "qa-B".into(),
+                _ => s["remote"]["pending"] = json!(1),
+            };
+            assert_ne!(before, change_key(&m, s));
+        }
+    }
+    #[test]
+    fn provider_status_and_failed_cycle_state_remain_visible_without_new_quotes() {
+        let s = FinanceService::open(std::path::Path::new(":memory:")).unwrap();
+        let db = s.database.lock().unwrap();
+        let c = &db.connection;
+        c.execute("INSERT INTO market_status(provider,status,failures,next_at,last_success) VALUES('coingecko','ok',0,1,1)",[]).unwrap();
+        let before = notification_key(c).unwrap();
+        c.execute("UPDATE market_status SET next_at=2,last_success=2", [])
+            .unwrap();
+        assert_eq!(before, notification_key(c).unwrap());
+        c.execute(
+            "UPDATE market_status SET status='rate_limited',failures=1",
+            [],
+        )
+        .unwrap();
+        assert_ne!(before, notification_key(c).unwrap());
+        let before = notification_key(c).unwrap();
+        c.execute("UPDATE relay_state SET paused=1,reconcile_required=1,error_code='epoch_reconcile_required'",[]).unwrap();
+        assert_ne!(before, notification_key(c).unwrap());
     }
 }
 pub fn pause_restore(c: &rusqlite::Connection) -> Result<(), FinanceError> {

@@ -44,8 +44,10 @@ pub fn metadata(connection: &Connection) -> Result<Metadata, FinanceError> {
 }
 
 pub fn envelope(meta: &Metadata, result: Value) -> Value {
-    json!({"ok":true,"databaseEpoch":meta.database_epoch,"financeRevision":meta.finance_revision,
-        "marketRevision":meta.market_revision,"result":result})
+    let mut response = json!({"ok":true,"databaseEpoch":meta.database_epoch,"financeRevision":meta.finance_revision,
+        "marketRevision":meta.market_revision});
+    response["result"] = result;
+    response
 }
 
 impl Database {
@@ -265,6 +267,8 @@ impl Database {
         }
         let mut connection = Connection::open(path)?;
         connection.busy_timeout(Duration::from_secs(3))?;
+        // Bounded page cache avoids random-read churn in large journal snapshots.
+        connection.pragma_update(None, "cache_size", -65536)?;
         connection.pragma_update(None, "foreign_keys", "ON")?;
         let check: String = connection.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
         if check != "ok" {

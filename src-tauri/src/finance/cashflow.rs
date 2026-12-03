@@ -982,38 +982,49 @@ fn project(v: Value, fields: &[String]) -> Result<Value, FinanceError> {
 fn page(items: Vec<Value>, total: i64, offset: u32, limit: u32) -> Value {
     json!({"items":items,"total":total,"nextOffset":if i64::from(offset)+i64::from(limit)<total{Some(u64::from(offset)+u64::from(limit))}else{None}})
 }
-const CONDITIONS:&str="e.business_date>=?1 AND e.business_date<=?2 AND (?3 IS NULL OR e.account_id=?3 OR e.to_account_id=?3) AND (?4 IS NULL OR EXISTS(SELECT 1 FROM postings cp WHERE cp.event_id=e.id AND cp.category_id=?4)) AND (?5 IS NULL OR e.kind=?5) AND (?6='' OR instr(e.search_text,?6)>0) AND (?7 OR (e.kind!='reversal' AND NOT EXISTS(SELECT 1 FROM events r WHERE r.reversal_of=e.id)))";
 fn transactions(c: &Connection, f: &Filter) -> Result<Value, FinanceError> {
-    let values = sql![
-        f.from.as_deref().unwrap_or("0001-01-01"),
-        f.to.as_deref().unwrap_or("9999-12-31"),
-        f.account_id,
-        f.category_id,
-        f.kind,
-        f.keyword,
-        f.history
+    use rusqlite::{params_from_iter, types::Value as SqlValue};
+    let mut conditions = String::from("e.business_date>=?1 AND e.business_date<=?2");
+    let mut values = vec![
+        SqlValue::Text(f.from.clone().unwrap_or_else(|| "0001-01-01".into())),
+        SqlValue::Text(f.to.clone().unwrap_or_else(|| "9999-12-31".into())),
     ];
+    for (value, condition) in [
+        (
+            f.account_id.as_ref(),
+            " AND (e.account_id=?N OR e.to_account_id=?N)",
+        ),
+        (
+            f.category_id.as_ref(),
+            " AND EXISTS(SELECT 1 FROM postings cp WHERE cp.event_id=e.id AND cp.category_id=?N)",
+        ),
+        (f.kind.as_ref(), " AND e.kind=?N"),
+        (
+            (!f.keyword.is_empty()).then_some(&f.keyword),
+            " AND instr(e.search_text,?N)>0",
+        ),
+    ] {
+        if let Some(value) = value {
+            values.push(SqlValue::Text(value.clone()));
+            conditions.push_str(&condition.replace("?N", &format!("?{}", values.len())));
+        }
+    }
+    if !f.history {
+        conditions.push_str(" AND e.kind!='reversal' AND NOT EXISTS(SELECT 1 FROM events r WHERE r.reversal_of=e.id)");
+    }
     let total: i64 = c.query_row(
-        &format!("SELECT count(*) FROM events e WHERE {CONDITIONS}"),
-        values,
+        &format!("SELECT count(*) FROM events e WHERE {conditions}"),
+        params_from_iter(&values),
         |r| r.get(0),
     )?;
-    let mut stmt=c.prepare(&format!("SELECT e.id,e.sequence,e.business_date,e.kind,e.amount,e.payload,e.created_at,e.reversal_of,e.replacement_of,EXISTS(SELECT 1 FROM events r WHERE r.reversal_of=e.id),e.audit_reason FROM events e WHERE {CONDITIONS} ORDER BY e.business_date DESC,e.sequence DESC LIMIT ?8 OFFSET ?9"))?;
+    if i64::from(f.offset) >= total {
+        return Ok(page(vec![], total, f.offset, f.limit));
+    }
+    let mut stmt=c.prepare(&format!("SELECT e.id,e.sequence,e.business_date,e.kind,e.amount,e.payload,e.created_at,e.reversal_of,e.replacement_of,EXISTS(SELECT 1 FROM events r WHERE r.reversal_of=e.id),e.audit_reason FROM events e WHERE {conditions} ORDER BY e.business_date DESC,e.sequence DESC LIMIT ?{} OFFSET ?{}",values.len()+1,values.len()+2))?;
+    values.push(SqlValue::Integer(i64::from(f.limit)));
+    values.push(SqlValue::Integer(i64::from(f.offset)));
     let mut items = vec![];
-    for row in stmt.query_map(
-        sql![
-            f.from.as_deref().unwrap_or("0001-01-01"),
-            f.to.as_deref().unwrap_or("9999-12-31"),
-            f.account_id,
-            f.category_id,
-            f.kind,
-            f.keyword,
-            f.history,
-            f.limit,
-            f.offset
-        ],
-        event_row,
-    )? {
+    for row in stmt.query_map(params_from_iter(&values), event_row)? {
         items.push(project(row?, &f.fields)?);
     }
     Ok(page(items, total, f.offset, f.limit))

@@ -1,5 +1,9 @@
 const {test}=require('node:test');const assert=require('node:assert/strict');
 const R=require('../src/finance-analysis.js');
+test('large report downloads yield and preserve complete CSV JSON HTML',async()=>{
+ const report={sourceEvents:Array.from({length:5000},(_,i)=>({id:String(i),amount:'9007199254740993',note:'<script>quoted</script>'}))};
+ for(const format of ['json','csv','html']){let yielded=0;const blob=await R.reportBlob(report,format,async()=>{yielded++;});const content=await blob.text();assert(yielded>1);assert(content.includes('4999'));if(format==='json')assert.deepEqual(JSON.parse(content),report);else{assert.equal((content.match(/9007199254740993/g)||[]).length,5000);if(format==='html')assert(!content.includes('<script>'));}}
+});
 test('report exports preserve every row and exact large money',()=>{
  const report={range:{from:'2000-01-01',to:'2024-12-31'},snapshotKey:{databaseEpoch:'epoch',marketRevision:9},history:Array.from({length:400},(_,i)=>({from:'2000-01-01',income:String(i),expense:'9007199254740993'})),sourceEvents:[{id:'=cmd',note:'Tiếng Việt, "quoted"\nline'}]};
  const csv=R.reportCsv(report);assert.equal((csv.match(/9007199254740993/g)||[]).length,400);assert.match(csv,/'=cmd/);assert.match(csv,/Tiếng Việt/);assert.match(csv,/""quoted""/);assert.deepEqual(JSON.parse(R.reportJson(report)),report);

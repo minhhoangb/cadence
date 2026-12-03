@@ -74,7 +74,7 @@ function launch() {
     child.once('spawn', () => { child.unref(); resolve(); });
   });
 }
-function request(endpoint, method, params, timeout = 25000) {
+function request(endpoint, method, params, timeout = ['finance.overview','finance.reports.get'].includes(method) ? 145000 : 25000) {
   const raw = JSON.stringify({ token: endpoint.token, method, params }) + '\n';
   if (Buffer.byteLength(raw) > MAX) return Promise.reject(fail('invalid_params', 'Request exceeds 1 MiB.'));
   return new Promise((resolve, reject) => {

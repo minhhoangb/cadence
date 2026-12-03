@@ -22,11 +22,12 @@
       if (!invoke) throw failure('native_unavailable', 'Finance is available in the Cadence desktop app.');
       let timer;
       const startedEpoch = epochGeneration;
+      const waitMs = ['finance.reports.get','finance.reports.generate','finance.export'].includes(request.method) ? Math.max(timeoutMs,120000) : timeoutMs;
       // A timeout ends the wait, not the native transaction. Never retry here.
       try {
         const response = await Promise.race([
           Promise.resolve().then(() => invoke(command, { request })),
-          new Promise((_, reject) => { timer = setTimeout(() => reject(failure('timeout', 'Finance did not respond in time.')), timeoutMs); }),
+          new Promise((_, reject) => { timer = setTimeout(() => reject(failure('timeout', 'Finance did not respond in time.')), waitMs); }),
         ]);
         if (!response || typeof response.ok !== 'boolean') throw failure('connection_lost', 'Finance returned an invalid response.');
         if (!response.ok) throw failure(response.error?.code || 'storage_error', response.error?.message || 'Finance could not complete the request.', { details: response.error?.details });

@@ -33,6 +33,15 @@ struct Request {
 fn empty_params() -> Value {
     json!({})
 }
+fn reply_timeout(method: &str) -> Duration {
+    Duration::from_secs(
+        if matches!(method, "finance.overview" | "finance.reports.get") {
+            120
+        } else {
+            8
+        },
+    )
+}
 fn failure(code: &str, message: &str) -> Value {
     json!({"ok": false, "error": {"code": code, "message": message}})
 }
@@ -147,6 +156,7 @@ fn dispatch(app: &AppHandle, request: Request) -> Value {
     } else {
         return failure("unavailable", "Agent state unavailable.");
     }
+    let timeout = reply_timeout(&request.method);
     let payload = json!({"id": id, "method": request.method, "params": request.params});
     let result = if app.emit_to(crate::MAIN, "agent-request", payload).is_err() {
         failure(
@@ -154,14 +164,12 @@ fn dispatch(app: &AppHandle, request: Request) -> Value {
             "Could not deliver the request to the main window.",
         )
     } else {
-        receiver
-            .recv_timeout(Duration::from_secs(8))
-            .unwrap_or_else(|_| {
-                failure(
-                    "timeout",
-                    "No reply. A write may have completed; read current data before retrying.",
-                )
-            })
+        receiver.recv_timeout(timeout).unwrap_or_else(|_| {
+            failure(
+                "timeout",
+                "No reply. A write may have completed; read current data before retrying.",
+            )
+        })
     };
     if let Ok(mut pending) = state.pending.lock() {
         pending.remove(&id);
@@ -255,9 +263,60 @@ pub fn qa_overview(app: &AppHandle) -> Result<Value, String> {
     outcome.map_err(String::from)
 }
 
+#[cfg(debug_assertions)]
+pub fn qa_workspace(app: &AppHandle, seed_notebook: bool) -> Result<Value, String> {
+    if !crate::finance::qa::enabled() {
+        return Err("QA disabled".into());
+    }
+    let state = app.state::<BridgeState>();
+    let id = format!(
+        "qa-workspace-{}",
+        state.sequence.fetch_add(1, Ordering::SeqCst)
+    );
+    let (sender, receiver) = mpsc::channel();
+    state
+        .pending
+        .lock()
+        .map_err(|_| "QA state")?
+        .insert(id.clone(), sender);
+    // Fixed QA-only operation through the Notebook model, never an Agent method.
+    let seed = if seed_notebook {
+        "const store=Notebook.createStore(localStorage);let board=store.load();board.pages[0].title='F10 Notebook sentinel';if(!store.commit(board))throw Error('Notebook fixture save');"
+    } else {
+        ""
+    };
+    let script=format!("Promise.resolve().then(()=>{{{seed}return Object.fromEntries(['ocean_tasks','ocean_projects','ocean_notes','ocean_notebook'].map(k=>[k,localStorage.getItem(k)]));}}).then(result=>window.__TAURI__.core.invoke('agent_reply',{{id:{id},response:{{ok:true,result}}}})).catch(()=>window.__TAURI__.core.invoke('agent_reply',{{id:{id},response:{{ok:false}}}}))",id=serde_json::to_string(&id).unwrap());
+    let result = app
+        .get_webview_window(crate::MAIN)
+        .ok_or("QA window")?
+        .eval(script)
+        .map_err(|_| "QA eval")
+        .and_then(|_| {
+            receiver
+                .recv_timeout(Duration::from_secs(15))
+                .map_err(|_| "QA timeout")
+        });
+    state.pending.lock().map_err(|_| "QA state")?.remove(&id);
+    result.map_err(String::from)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_large_finance_reads_extend_reply_deadline() {
+        for method in ["finance.overview", "finance.reports.get"] {
+            assert_eq!(reply_timeout(method), Duration::from_secs(120));
+        }
+        for method in [
+            "tasks.list",
+            "finance.cashflow.create",
+            "finance.reports.generate",
+            "finance.requests.get",
+        ] {
+            assert_eq!(reply_timeout(method), Duration::from_secs(8));
+        }
+    }
     #[test]
     fn authenticates_and_rejects_untyped_or_oversized_input() {
         assert!(decode(
