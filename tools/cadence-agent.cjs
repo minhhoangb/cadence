@@ -55,7 +55,7 @@ function parseArgs(args) {
   return { method, params };
 }
 function discoveryFile() {
-  return process.env.NHIP_AGENT_FILE || path.join(process.env.APPDATA || path.join(os.homedir(), '.config'), 'com.personal.oceanworkspace', 'agent.json');
+  return process.env.CADENCE_AGENT_FILE || path.join(process.env.APPDATA || path.join(os.homedir(), '.config'), 'com.personal.oceanworkspace', 'agent.json');
 }
 function loadEndpoint() {
   let value;
@@ -65,12 +65,12 @@ function loadEndpoint() {
   return value;
 }
 function launch() {
-  const candidates = process.env.NHIP_EXE ? [path.resolve(process.env.NHIP_EXE)] : ['release', 'debug'].map(dir => path.resolve(__dirname, '../src-tauri/target', dir, 'cadence.exe'));
+  const candidates = process.env.CADENCE_EXE ? [path.resolve(process.env.CADENCE_EXE)] : ['release', 'debug'].map(dir => path.resolve(__dirname, '../src-tauri/target', dir, 'cadence.exe'));
   const executable = candidates.filter(file => fs.existsSync(file)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
-  if (!executable) throw fail('unavailable', 'Build Cadence first: npm run build -- --no-bundle. Or set NHIP_EXE to the installed executable.');
+  if (!executable) throw fail('unavailable', 'Build Cadence first: npm run build -- --no-bundle. Or set CADENCE_EXE to the installed executable.');
   return new Promise((resolve, reject) => {
     const child = spawn(executable, ['--hidden'], { detached: true, stdio: 'ignore', windowsHide: true });
-    child.once('error', () => reject(fail('unavailable', 'Could not start Cadence. Check NHIP_EXE.')));
+    child.once('error', () => reject(fail('unavailable', 'Could not start Cadence. Check CADENCE_EXE.')));
     child.once('spawn', () => { child.unref(); resolve(); });
   });
 }
@@ -120,12 +120,12 @@ async function run(args) {
   if (method.startsWith('finance.')) finance.validate(method, params);
   let endpoint;
   try { endpoint = loadEndpoint(); }
-  catch (cause) { if (process.env.NHIP_AGENT_FILE) throw cause; await launch(); endpoint = await waitForEndpoint(); }
+  catch (cause) { if (process.env.CADENCE_AGENT_FILE) throw cause; await launch(); endpoint = await waitForEndpoint(); }
   const send = current => method.startsWith('finance.') ? financeRequest(discoveryFile(), method, params, () => request(current, method, params)) : request(current, method, params);
   try { return await send(endpoint); }
   catch (cause) {
     if (cause.code !== 'unavailable') throw cause;
-    if (process.env.NHIP_AGENT_FILE) throw cause;
+    if (process.env.CADENCE_AGENT_FILE) throw cause;
     await launch();
     return send(await waitForEndpoint());
   }

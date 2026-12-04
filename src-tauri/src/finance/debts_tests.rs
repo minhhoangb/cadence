@@ -319,7 +319,7 @@ fn debts_g1_one_ledger_all_domains_and_fixture() {
     assert_eq!(cash["total"], 10);
     let p = q(&s, "finance.portfolio.get", json!({"asOf":day}));
     assert_eq!(p["summary"]["recordedNetWorth"], "10000000");
-    if let Ok(path) = std::env::var("NHIP_F6_FIXTURE_FILE") {
+    if let Ok(path) = std::env::var("CADENCE_F6_FIXTURE_FILE") {
         std::fs::write(path,serde_json::to_string_pretty(&json!({"workspace":q(&s,"finance.debts.workspace",json!({})),"schedule":q(&s,"finance.debts.schedule",json!({"id":id,"limit":100})),"payments":q(&s,"finance.debts.payments",json!({"id":id})),"overview":q(&s,"finance.overview",json!({})),"portfolio":p})).unwrap()).unwrap();
     }
 }
@@ -381,8 +381,10 @@ fn debts_epoch_idempotency_receipt_failure_and_strict_dto() {
 }
 #[test]
 fn debts_v5_migration_backup_and_reopen() {
-    let dir =
-        std::env::temp_dir().join(format!("nhip-f6-{}", &storage::new_epoch().unwrap()[..16]));
+    let dir = std::env::temp_dir().join(format!(
+        "cadence-f6-{}",
+        &storage::new_epoch().unwrap()[..16]
+    ));
     std::fs::create_dir(&dir).unwrap();
     let path = dir.join("finance.sqlite3");
     let epoch = storage::new_epoch().unwrap();

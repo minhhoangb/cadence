@@ -41,7 +41,7 @@ busy = false; fail = true;
 fails('save_failed', 'tasks.create', { title: 'Not saved' });
 assert.equal(data.tasks.length, 1);
 fail = false;
-const project = call('projects.create', { title: 'Ship Nhịp' });
+const project = call('projects.create', { title: 'Ship Cadence' });
 let pt = call('projects.tasks.create', { projectId: project.item.id, title: 'Release', dates: ['2026-12-31', '2027-01-01'] });
 assert.deepEqual(data.projects[0].tasks[0].weekDays, { '2026-12-28': [3, 4] });
 assert.equal(data.tasks.length, 1, 'Project instances must not be copied to planner storage');

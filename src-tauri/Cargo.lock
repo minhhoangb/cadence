@@ -494,7 +494,7 @@ dependencies = [
  "finance-input",
  "getrandom 0.3.4",
  "html5ever 0.39.0",
- "nhip-telegram",
+ "cadence-telegram",
  "reqwest",
  "rusqlite",
  "rust_decimal",
@@ -2629,7 +2629,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
-name = "nhip-telegram"
+name = "cadence-telegram"
 version = "0.1.0"
 dependencies = [
  "axum",

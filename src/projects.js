@@ -489,7 +489,7 @@
       if (!projects.find((project) => project.id === projectId).assignFrom) task.days = task.weekDays[week];
     }),
   };
-  window.NhipAgentAdapters = { ...window.NhipAgentAdapters, projects: {
+  window.CadenceAgentAdapters = { ...window.CadenceAgentAdapters, projects: {
     read() {
       if (storageFailed) throw Object.assign(new Error('Project storage could not be loaded.'), { code: 'storage_error' });
       const raw = localStorage.getItem('ocean_projects');

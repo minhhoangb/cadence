@@ -1,5 +1,5 @@
 [package]
-name = "nhip-telegram"
+name = "cadence-telegram"
 version = "0.1.0"
 edition = "2021"
 [dependencies]

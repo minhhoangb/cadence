@@ -40,7 +40,7 @@ fn complete_csv_archive_round_trip_preserves_all_domain_history() {
     w(
         &s,
         "finance.cashflow.create",
-        json!({"kind":"income","accountId":"account-default","date":"2020-01-01","amount":"9007199254740993","note":"Salary, UTF-8\nNhịp"}),
+        json!({"kind":"income","accountId":"account-default","date":"2020-01-01","amount":"9007199254740993","note":"Salary, UTF-8\nCadence – kiểm thử"}),
         "source",
     );
     let first = q(
@@ -73,7 +73,7 @@ fn complete_csv_archive_round_trip_preserves_all_domain_history() {
         q(&target, "finance.cashflow.list", json!({}))["items"][0]["note"]
             .as_str()
             .unwrap()
-            .contains("Nhịp")
+            .contains("Cadence – kiểm thử")
     );
 }
 
@@ -116,7 +116,7 @@ fn csv_export_and_ledger_pagination_reach_100000_events_without_history_cap() {
 #[test]
 fn schema6_migrates_with_consistent_backup_and_preserves_receipts_and_identity() {
     let dir = std::env::temp_dir().join(format!(
-        "nhip-f7-v6-{}",
+        "cadence-f7-v6-{}",
         &storage::new_epoch().unwrap()[..16]
     ));
     std::fs::create_dir_all(&dir).unwrap();
@@ -340,8 +340,10 @@ fn json_archive_round_trip_exact_and_malformed_archive_rejected() {
 
 #[test]
 fn wal_backup_restore_rotates_epoch_and_preserves_current_on_corruption() {
-    let dir =
-        std::env::temp_dir().join(format!("nhip-f7-{}", &storage::new_epoch().unwrap()[..16]));
+    let dir = std::env::temp_dir().join(format!(
+        "cadence-f7-{}",
+        &storage::new_epoch().unwrap()[..16]
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("finance.sqlite3");
     let s = FinanceService::open(&path).unwrap();
@@ -467,7 +469,7 @@ fn restore_rejects_future_schema_unbalanced_data_and_request_id_collision() {
         json!({"backupId":saved["backupId"]}),
     );
     let path = std::env::temp_dir().join(format!(
-        "nhip-f7-mutant-{}.sqlite3",
+        "cadence-f7-mutant-{}.sqlite3",
         &storage::new_epoch().unwrap()[..16]
     ));
     std::fs::write(
@@ -542,7 +544,7 @@ fn csv_parser_rejects_ambiguous_quotes_and_duplicate_ids_inside_batch() {
 #[test]
 fn restore_destination_busy_rolls_back_live_database_and_keeps_safety_backup() {
     let dir = std::env::temp_dir().join(format!(
-        "nhip-f7-busy-{}",
+        "cadence-f7-busy-{}",
         &storage::new_epoch().unwrap()[..16]
     ));
     std::fs::create_dir_all(&dir).unwrap();

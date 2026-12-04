@@ -24,7 +24,7 @@ fn w(s: &FinanceService, m: &str, p: Value) -> Value {
 fn existing_empty_database_is_never_initialized_or_changed() {
     for empty_schema in [false, true] {
         let path = std::env::temp_dir().join(format!(
-            "nhip-empty-{}.sqlite3",
+            "cadence-empty-{}.sqlite3",
             &storage::new_epoch().unwrap()[..16]
         ));
         if empty_schema {

@@ -2,7 +2,7 @@
 
 Single owner, single active desktop writer. Rust/axum + one SQLite database on a local persistent volume. The relay receives messages and durably queues immutable commands; only the desktop owns the Finance ledger. The pure Rust `finance-input` crate is the shared parser/DTO/rules boundary. The bot has no trading or bank credentials.
 
-Run credential-free tests with `cargo test --locked --manifest-path services/nhip-telegram/Cargo.toml`. Deployment templates are **review material**, not a running bot. No host, bot token or QA account has been supplied. Do not register a webhook, buy hosting or run production services without a separate explicit request.
+Run credential-free tests with `cargo test --locked --manifest-path services/cadence-telegram/Cargo.toml`. Deployment templates are **review material**, not a running bot. No host, bot token or QA account has been supplied. Do not register a webhook, buy hosting or run production services without a separate explicit request.
 
 See [operations](../../docs/TELEGRAM_OPERATIONS.md), [provider evidence](../../docs/FINANCE_PROVIDERS.md) and [API](../../docs/FINANCE_API.md).
 

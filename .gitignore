@@ -3,7 +3,7 @@ src-tauri/target/
 **/target/
 **/*.dpapi
 **/*.sqlite3*
-services/nhip-telegram/secrets/
+services/cadence-telegram/secrets/
 src-tauri/gen/
 output/
 
@@ -21,6 +21,6 @@ output/
 # Keep runnable project commands and the tests used by npm test.
 /tools/*
 !/tools/serve.mjs
-!/tools/nhip-agent.cjs
+!/tools/cadence-agent.cjs
 !/tools/finance-agent-recovery.cjs
 !/tools/*.test.cjs

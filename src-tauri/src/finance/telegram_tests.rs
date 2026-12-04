@@ -273,7 +273,7 @@ fn archived_category_becomes_needs_review_and_independent_command_continues() {
 #[test]
 fn n2_n6_n8_native_relay_roundtrip_lost_receipt_and_item_amendment() {
     let s = service();
-    let mut r = nhip_telegram::Relay::open(":memory:", "qa-recovery-epoch").unwrap();
+    let mut r = cadence_telegram::Relay::open(":memory:", "qa-recovery-epoch").unwrap();
     r.configure_secrets("qa-bootstrap-credential", "qa-webhook-credential", i64::MAX);
     let key = r
         .call(
@@ -290,7 +290,7 @@ fn n2_n6_n8_native_relay_roundtrip_lost_receipt_and_item_amendment() {
         .as_str()
         .unwrap()
         .to_owned();
-    let send = |r: &mut nhip_telegram::Relay, id: i64, text: &str| {
+    let send = |r: &mut cadence_telegram::Relay, id: i64, text: &str| {
         r.call("webhook","qa-webhook-credential",json!({"update_id":id,"message":{"message_id":id,"date":1796057940,"chat":{"id":7,"type":"private"},"from":{"id":7},"text":text}}),100)
     };
     send(&mut r, 1, &format!("/start {challenge}")).unwrap();
@@ -308,7 +308,7 @@ fn n2_n6_n8_native_relay_roundtrip_lost_receipt_and_item_amendment() {
         .as_str()
         .unwrap()
         .to_owned();
-    let apply_batch = |r: &mut nhip_telegram::Relay| {
+    let apply_batch = |r: &mut cadence_telegram::Relay| {
         let batch = r.call("claim", &key, json!({}), 1796662800).unwrap();
         for row in batch["commands"].as_array().unwrap() {
             let c: Command = serde_json::from_value(row["command"].clone()).unwrap();

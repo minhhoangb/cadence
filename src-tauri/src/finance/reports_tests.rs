@@ -223,7 +223,7 @@ fn reports_correction_keeps_publication_immutable_and_new_version() {
 
 #[test]
 fn reports_native_ui_fixture() {
-    let Some(path) = std::env::var_os("NHIP_F7_REPORT_FIXTURE_FILE") else {
+    let Some(path) = std::env::var_os("CADENCE_F7_REPORT_FIXTURE_FILE") else {
         return;
     };
     let s = service();

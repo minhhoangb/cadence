@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { createAgent, catalog } = require('../src/agent-api.js');
-const { parseArgs } = require('./nhip-agent.cjs');
+const { parseArgs } = require('./cadence-agent.cjs');
 
 test('Finance catalog is available offline, has native guards and excludes privileged operations', () => {
   const api = createAgent({});

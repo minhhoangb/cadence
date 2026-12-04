@@ -371,7 +371,7 @@ fn portfolio_same_date_edit_keeps_order_and_rejects_irreversible_overflow() {
 }
 #[test]
 fn portfolio_export_native_ui_fixture() {
-    let Some(path) = std::env::var_os("NHIP_F5_FIXTURE_FILE") else {
+    let Some(path) = std::env::var_os("CADENCE_F5_FIXTURE_FILE") else {
         return;
     };
     let s = service();
@@ -434,8 +434,10 @@ fn portfolio_quantity_precision_does_not_silently_drop_units() {
 }
 #[test]
 fn portfolio_v4_backup_reopen_idempotency_and_append_only() {
-    let dir =
-        std::env::temp_dir().join(format!("nhip-f5-{}", &storage::new_epoch().unwrap()[..16]));
+    let dir = std::env::temp_dir().join(format!(
+        "cadence-f5-{}",
+        &storage::new_epoch().unwrap()[..16]
+    ));
     std::fs::create_dir(&dir).unwrap();
     let path = dir.join("finance.sqlite3");
     let epoch = storage::new_epoch().unwrap();

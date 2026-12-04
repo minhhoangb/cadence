@@ -201,7 +201,7 @@ fn fetch_metadata(url: Url) -> Result<Metadata, String> {
                 attempt.follow()
             }
         }))
-        .user_agent("Nhip/0.1 link-preview")
+        .user_agent("Cadence/0.1 link-preview")
         .build()
         .map_err(|_| "Could not establish a connection.")?;
     if let Some(endpoint) = youtube_endpoint(&url) {

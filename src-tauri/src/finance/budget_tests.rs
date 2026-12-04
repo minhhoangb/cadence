@@ -402,7 +402,7 @@ fn budget_receipt_stale_preview_and_history_are_atomic() {
 }
 #[test]
 fn export_f4_ui_fixture_when_requested() {
-    let Ok(path) = std::env::var("NHIP_F4_FIXTURE_FILE") else {
+    let Ok(path) = std::env::var("CADENCE_F4_FIXTURE_FILE") else {
         return;
     };
     let s = service();
@@ -501,8 +501,10 @@ fn future_releases_do_not_fund_an_earlier_snapshot() {
 
 #[test]
 fn migration_v3_backup_preserves_f3_data_and_existing_account_scope() {
-    let path =
-        std::env::temp_dir().join(format!("nhip-f4-{}.sqlite3", storage::new_epoch().unwrap()));
+    let path = std::env::temp_dir().join(format!(
+        "cadence-f4-{}.sqlite3",
+        storage::new_epoch().unwrap()
+    ));
     let epoch = storage::new_epoch().unwrap();
     {
         let c = rusqlite::Connection::open(&path).unwrap();
