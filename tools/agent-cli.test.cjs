@@ -4,7 +4,7 @@ const path = require('node:path');
 const os = require('node:os');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
-const cliPath = path.join(__dirname, 'nhip-agent.cjs');
+const cliPath = path.join(__dirname, 'cadence-agent.cjs');
 assert.ok(fs.existsSync(cliPath), 'Agent CLI must exist');
 const { parseArgs } = require(cliPath);
 assert.deepEqual(parseArgs(['tasks.create', '--title', 'Ý tưởng và Rust', '--completed', 'false']), { method: 'tasks.create', params: { title: 'Ý tưởng và Rust', completed: false } });
@@ -21,7 +21,7 @@ async function run(args, env) {
   });
 }
 (async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nhip-cli-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cadence-cli-test-'));
   const token = 'test-secret';
   let received;
   const server = net.createServer(socket => {
@@ -37,7 +37,7 @@ async function run(args, env) {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     const file = path.join(dir, 'agent.json');
     fs.writeFileSync(file, JSON.stringify({ protocol: 1, port: server.address().port, token }));
-    const env = { NHIP_AGENT_FILE: file };
+    const env = { CADENCE_AGENT_FILE: file };
     let result = await run(['tasks.create', '--title', 'Học Rust & giữ $() nguyên'], env);
     assert.equal(result.code, 0, result.out + result.err);
     assert.equal(result.body.result.title, 'Học Rust & giữ $() nguyên');

@@ -196,7 +196,7 @@ fn real_income_lineage_reorder_void_restore_and_ambiguous_removal() {
 
 #[test]
 fn export_real_income_native_fixture_when_requested() {
-    let Ok(path) = std::env::var("NHIP_F7_REAL_FIXTURE_FILE") else {
+    let Ok(path) = std::env::var("CADENCE_F7_REAL_FIXTURE_FILE") else {
         return;
     };
     let s = service();

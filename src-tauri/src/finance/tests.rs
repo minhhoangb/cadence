@@ -73,7 +73,7 @@ fn exact_money_and_decimal_boundaries() {
 #[test]
 fn migration_reopen_preserves_data() {
     let path = std::env::temp_dir().join(format!(
-        "nhip-finance-{}.sqlite3",
+        "cadence-finance-{}.sqlite3",
         storage::new_epoch().unwrap()
     ));
     let original_epoch;
@@ -270,7 +270,7 @@ fn concurrent_retries_commit_once() {
 #[test]
 fn corrupt_or_unknown_storage_is_never_reset() {
     let path = std::env::temp_dir().join(format!(
-        "nhip-finance-corrupt-{}.sqlite3",
+        "cadence-finance-corrupt-{}.sqlite3",
         storage::new_epoch().unwrap()
     ));
     let bytes = b"Damaged finance data -- preserve me";

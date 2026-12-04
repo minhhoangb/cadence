@@ -5,7 +5,7 @@ use axum::{
     routing::{get, post, put},
     Json, Router,
 };
-use nhip_telegram::Relay;
+use cadence_telegram::Relay;
 use serde_json::{json, Value};
 use std::{
     sync::{

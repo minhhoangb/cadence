@@ -23,7 +23,7 @@ chrono = { version = "0.4", default-features = false, features = ["std", "clock"
 finance-input = { path = "../crates/finance-input" }
 
 [dev-dependencies]
-nhip-telegram = { path = "../services/nhip-telegram" }
+cadence-telegram = { path = "../services/cadence-telegram" }
 
 # Bản phát hành: ưu tiên file nhỏ.
 [profile.release]

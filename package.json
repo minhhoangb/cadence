@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "agent": "node tools/nhip-agent.cjs",
+    "agent": "node tools/cadence-agent.cjs",
     "test": "node --test tools/*.test.cjs",
     "dev": "tauri dev",
     "build": "tauri build",

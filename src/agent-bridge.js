@@ -1,8 +1,8 @@
 (() => {
   'use strict';
   const tauri = window.__TAURI__;
-  if (!tauri?.core?.invoke || !tauri.event?.listen || !window.NhipAgent) return;
-  const initialized = window.NhipFinanceAgent.ready.then(() => window.NhipAgent.createAgent({ ...window.NhipAgentAdapters, finance: { execute: (method, params) => tauri.core.invoke('finance_agent', { method, params }) } }));
+  if (!tauri?.core?.invoke || !tauri.event?.listen || !window.CadenceAgent) return;
+  const initialized = window.CadenceFinanceAgent.ready.then(() => window.CadenceAgent.createAgent({ ...window.CadenceAgentAdapters, finance: { execute: (method, params) => tauri.core.invoke('finance_agent', { method, params }) } }));
   initialized.then(api => tauri.event.listen('agent-request', async event => {
     const { id, method, params } = event.payload;
     let response;

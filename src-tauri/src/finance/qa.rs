@@ -10,7 +10,7 @@ pub fn enabled() -> bool {
     ENABLED.load(Ordering::SeqCst)
 }
 pub fn database_path() -> Result<PathBuf, FinanceError> {
-    let root = std::env::var("NHIP_FINANCE_QA_DIR")
+    let root = std::env::var("CADENCE_FINANCE_QA_DIR")
         .map_err(|_| relay_client::failure("qa_config_required"))?;
     let path = PathBuf::from(root);
     if !path.is_absolute() {
@@ -20,7 +20,7 @@ pub fn database_path() -> Result<PathBuf, FinanceError> {
 }
 pub fn endpoint_path() -> Result<PathBuf, FinanceError> {
     let file = PathBuf::from(
-        std::env::var("NHIP_FINANCE_QA_AGENT_FILE")
+        std::env::var("CADENCE_FINANCE_QA_AGENT_FILE")
             .map_err(|_| relay_client::failure("qa_config_required"))?,
     );
     if file != database_path()?.with_file_name("agent.json") {
@@ -34,7 +34,7 @@ fn validate_fixture(
     files: &[PathBuf],
 ) -> Result<(), FinanceError> {
     let bad = || relay_client::failure("qa_config_required");
-    let restart = std::env::var("NHIP_FINANCE_QA_RESTART").as_deref() == Ok("1");
+    let restart = std::env::var("CADENCE_FINANCE_QA_RESTART").as_deref() == Ok("1");
     if !root.is_absolute() || !root.is_dir() || (root.join("finance.sqlite3").exists() && !restart)
     {
         return Err(bad());
@@ -94,11 +94,11 @@ pub fn enable(app: &tauri::AppHandle) -> Result<(), FinanceError> {
         return Err(relay_client::failure("qa_profile_required"));
     }
     let root = database_path()?.parent().unwrap().to_path_buf();
-    let origin = std::env::var("NHIP_FINANCE_QA_RELAY")
+    let origin = std::env::var("CADENCE_FINANCE_QA_RELAY")
         .map_err(|_| relay_client::failure("qa_config_required"))?;
     let files = [
-        "NHIP_FINANCE_QA_BOOTSTRAP_FILE",
-        "NHIP_FINANCE_QA_WEBHOOK_FILE",
+        "CADENCE_FINANCE_QA_BOOTSTRAP_FILE",
+        "CADENCE_FINANCE_QA_WEBHOOK_FILE",
     ]
     .map(|key| {
         std::env::var(key)
@@ -114,8 +114,8 @@ pub fn enable(app: &tauri::AppHandle) -> Result<(), FinanceError> {
         return Err(relay_client::failure("qa_config_required"));
     }
     endpoint_path()?;
-    if std::env::var("NHIP_FINANCE_QA_F9").as_deref() == Ok("1") {
-        for key in ["NHIP_FINANCE_QA_NODE", "NHIP_FINANCE_QA_CLI"] {
+    if std::env::var("CADENCE_FINANCE_QA_F9").as_deref() == Ok("1") {
+        for key in ["CADENCE_FINANCE_QA_NODE", "CADENCE_FINANCE_QA_CLI"] {
             let p = PathBuf::from(
                 std::env::var(key).map_err(|_| relay_client::failure("qa_config_required"))?,
             );
@@ -145,15 +145,15 @@ pub(super) fn cli_call(method: &str, input: Value) -> Result<Value, FinanceError
         process::{Command, Stdio},
     };
     let mut c = Command::new(
-        std::env::var("NHIP_FINANCE_QA_NODE")
+        std::env::var("CADENCE_FINANCE_QA_NODE")
             .map_err(|_| relay_client::failure("qa_config_required"))?,
     );
     c.arg(
-        std::env::var("NHIP_FINANCE_QA_CLI")
+        std::env::var("CADENCE_FINANCE_QA_CLI")
             .map_err(|_| relay_client::failure("qa_config_required"))?,
     )
     .args([method, "--input", "-"])
-    .env("NHIP_AGENT_FILE", endpoint_path()?)
+    .env("CADENCE_AGENT_FILE", endpoint_path()?)
     .stdin(Stdio::piped())
     .stdout(Stdio::piped())
     .stderr(Stdio::null());
@@ -310,18 +310,18 @@ pub fn start(app: tauri::AppHandle) {
     }
     std::thread::spawn(move || {
         let result = (|| -> Result<Value, FinanceError> {
-            if std::env::var("NHIP_FINANCE_QA_RESTART").as_deref() == Ok("1") {
+            if std::env::var("CADENCE_FINANCE_QA_RESTART").as_deref() == Ok("1") {
                 return super::qa_f10::restart(&app);
             }
-            let origin = std::env::var("NHIP_FINANCE_QA_RELAY")
+            let origin = std::env::var("CADENCE_FINANCE_QA_RELAY")
                 .map_err(|_| relay_client::failure("qa_config_required"))?;
             let bootstrap = std::fs::read_to_string(
-                std::env::var("NHIP_FINANCE_QA_BOOTSTRAP_FILE")
+                std::env::var("CADENCE_FINANCE_QA_BOOTSTRAP_FILE")
                     .map_err(|_| relay_client::failure("qa_config_required"))?,
             )
             .map_err(|_| relay_client::failure("qa_config_required"))?;
             let webhook = std::fs::read_to_string(
-                std::env::var("NHIP_FINANCE_QA_WEBHOOK_FILE")
+                std::env::var("CADENCE_FINANCE_QA_WEBHOOK_FILE")
                     .map_err(|_| relay_client::failure("qa_config_required"))?,
             )
             .map_err(|_| relay_client::failure("qa_config_required"))?;
@@ -484,10 +484,10 @@ pub fn start(app: tauri::AppHandle) {
                 return Err(relay_client::failure("qa_wrong_balance"));
             }
             let mut f9 = json!({});
-            if std::env::var("NHIP_FINANCE_QA_F9").as_deref() == Ok("1") {
+            if std::env::var("CADENCE_FINANCE_QA_F9").as_deref() == Ok("1") {
                 f9 = cli_smoke(&app, &send)?;
             }
-            let f10 = if std::env::var("NHIP_FINANCE_QA_F10").as_deref() == Ok("1") {
+            let f10 = if std::env::var("CADENCE_FINANCE_QA_F10").as_deref() == Ok("1") {
                 super::qa_f10::scenario(&app)?
             } else {
                 json!(null)

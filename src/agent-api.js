@@ -4,7 +4,7 @@
   const G = commonJS ? require('./planner-groups-model.js') : root.PlannerGroups;
   const P = commonJS ? require('./projects-model.js') : root.ProjectPlan;
   const N = commonJS ? require('./notes-model.js') : root.QuickNotes;
-  const F = commonJS ? require('./finance-agent.js') : root.NhipFinanceAgent;
+  const F = commonJS ? require('./finance-agent.js') : root.CadenceFinanceAgent;
   const catalog = {
     'tasks.list': ['date', 'query', 'completed', 'limit', 'offset', 'fields'],
     'tasks.get': ['id'],
@@ -84,7 +84,7 @@
           if (Object.hasOwn(F?.catalog || {}, params.method)) return F.help(params.method);
           return { method: params.method, params: catalog[params.method] };
         }
-        return { methods: Object.keys(catalog), usage: 'node tools/nhip-agent.cjs METHOD --key value; workspace updates require their own --ifRevision; Finance mutations require --expectedDatabaseEpoch, numeric --ifRevision and stable --requestId from a native read' };
+        return { methods: Object.keys(catalog), usage: 'node tools/cadence-agent.cjs METHOD --key value; workspace updates require their own --ifRevision; Finance mutations require --expectedDatabaseEpoch, numeric --ifRevision and stable --requestId from a native read' };
       }
       if (!Object.hasOwn(catalog, method)) error('method_not_found', 'Unknown method. Use help.');
       if (method.startsWith('finance.')) {
@@ -197,5 +197,5 @@
   Object.assign(catalog, F?.catalog);
   const api = { createAgent, catalog };
   if (commonJS) module.exports = api;
-  else root.NhipAgent = api;
+  else root.CadenceAgent = api;
 })(typeof window === 'undefined' ? globalThis : window);

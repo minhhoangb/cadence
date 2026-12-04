@@ -23,5 +23,5 @@
   }
   function help(method) { const s = schemas[method]; return { method, ...s, params: catalog[method], types: s.params, recovery: 'On unknown outcome, use finance.requests.get with the original epoch and requestId before explicitly retrying the unchanged request.' }; }
   const api = { schemas, catalog, ready, validate, help };
-  if (commonJS) module.exports = api; else root.NhipFinanceAgent = api;
+  if (commonJS) module.exports = api; else root.CadenceFinanceAgent = api;
 })(typeof window === 'undefined' ? globalThis : window);

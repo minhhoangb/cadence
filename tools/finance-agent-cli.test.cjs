@@ -3,10 +3,10 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), net = require('node:net');
 const { spawn } = require('node:child_process');
-const cli = require('./nhip-agent.cjs');
+const cli = require('./cadence-agent.cjs');
 const { financeRequest } = require('./finance-agent-recovery.cjs');
 const base = ['finance.cashflow.create','--kind','expense','--accountId','account-default','--amount','9007199254740993','--date','2026-01-01','--expectedDatabaseEpoch','fixture-epoch','--ifRevision','0','--requestId','fixture-action'];
-function child(args, endpoint, stdin='') { return new Promise((resolve,reject)=>{ const p=spawn(process.execPath,[path.join(__dirname,'nhip-agent.cjs'),...args],{env:{...process.env,NHIP_AGENT_FILE:endpoint},windowsHide:true,stdio:['pipe','pipe','pipe']});let out='',err='';p.stdout.on('data',c=>out+=c);p.stderr.on('data',c=>err+=c);p.on('error',reject);p.on('close',code=>{try{resolve({code,body:JSON.parse(out),out,err});}catch(e){reject(e);}});p.stdin.end(stdin); }); }
+function child(args, endpoint, stdin='') { return new Promise((resolve,reject)=>{ const p=spawn(process.execPath,[path.join(__dirname,'cadence-agent.cjs'),...args],{env:{...process.env,CADENCE_AGENT_FILE:endpoint},windowsHide:true,stdio:['pipe','pipe','pipe']});let out='',err='';p.stdout.on('data',c=>out+=c);p.stderr.on('data',c=>err+=c);p.on('error',reject);p.on('close',code=>{try{resolve({code,body:JSON.parse(out),out,err});}catch(e){reject(e);}});p.stdin.end(stdin); }); }
 test('CLI lost response survives process restart and requires epoch-scoped receipt lookup before identical retry', async()=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'cadence-f9-cli-')),file=path.join(dir,'agent.json');let writes=0,lookups=0,drop=true,found=false;
   const server=net.createServer(s=>{let raw='';s.on('data',c=>{raw+=c;if(!raw.includes('\n'))return;const r=JSON.parse(raw);assert.equal(r.token,'fixture-secret');

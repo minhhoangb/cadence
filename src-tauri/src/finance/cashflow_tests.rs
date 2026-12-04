@@ -358,7 +358,7 @@ fn restore_is_audited_and_cannot_duplicate_a_replacement_chain() {
 #[test]
 fn migration_v1_has_a_consistent_backup_and_preserves_epoch_and_settings() {
     let path = std::env::temp_dir().join(format!(
-        "nhip-f2-migrate-{}.sqlite3",
+        "cadence-f2-migrate-{}.sqlite3",
         storage::new_epoch().unwrap()
     ));
     let epoch = storage::new_epoch().unwrap();

@@ -13,12 +13,12 @@ use super::qa_fixtures::{memory, seed};
 
 #[test]
 fn large_history_queries_pages_and_exports_are_complete() {
-    let count: usize = std::env::var("NHIP_F10_PERF_COUNT")
+    let count: usize = std::env::var("CADENCE_F10_PERF_COUNT")
         .ok()
         .map(|n| n.parse().unwrap())
         .unwrap_or(128);
     assert!(count >= 100);
-    let path = std::env::var_os("NHIP_F10_PERF_DB")
+    let path = std::env::var_os("CADENCE_F10_PERF_DB")
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| {
             std::env::temp_dir().join(format!(
@@ -26,10 +26,10 @@ fn large_history_queries_pages_and_exports_are_complete() {
                 storage::new_epoch().unwrap()
             ))
         });
-    let reuse = std::env::var("NHIP_F10_PERF_REUSE").as_deref() == Ok("1");
+    let reuse = std::env::var("CADENCE_F10_PERF_REUSE").as_deref() == Ok("1");
     assert!(!path.exists() || reuse, "Performance DB must be fresh");
     let s = FinanceService::open(&path).unwrap();
-    if std::env::var("NHIP_F10_PERF_CACHE").as_deref() == Ok("1") {
+    if std::env::var("CADENCE_F10_PERF_CACHE").as_deref() == Ok("1") {
         s.database
             .lock()
             .unwrap()
@@ -201,9 +201,9 @@ fn large_history_queries_pages_and_exports_are_complete() {
         .query_row("PRAGMA integrity_check", [], |r| r.get(0))
         .unwrap();
     assert_eq!(integrity, "ok");
-    if let Ok(out) = std::env::var("NHIP_F10_PERF_OUTPUT") {
+    if let Ok(out) = std::env::var("CADENCE_F10_PERF_OUTPUT") {
         std::fs::write(&out,serde_json::to_vec_pretty(&json!({"count":count,"database":path,"build":"debug","metrics":metrics,"integrity":integrity})).unwrap()).unwrap();
-        if let Ok(render) = std::env::var("NHIP_F10_RENDER_FIXTURE") {
+        if let Ok(render) = std::env::var("CADENCE_F10_RENDER_FIXTURE") {
             std::fs::write(
                 render,
                 serde_json::to_vec(&json!({"workspace":page,"overview":overview,"report":report}))

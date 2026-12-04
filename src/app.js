@@ -946,7 +946,7 @@
   let calendarEndOffset = null;
   let calendarJumpPending = true;
   window.PlannerWorkspace = { getSelectedWeek: () => window.WeekNavigation.describeWeek(weekOffset).monday };
-  window.NhipAgentAdapters = { ...window.NhipAgentAdapters, tasks: {
+  window.CadenceAgentAdapters = { ...window.CadenceAgentAdapters, tasks: {
     read() {
       const tasks = loadTasks();
       if (tasksFailed) throw Object.assign(new Error('Planner storage could not be loaded.'), { code: 'storage_error' });

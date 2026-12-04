@@ -133,7 +133,7 @@ pub fn agent_reply(
 fn dispatch(app: &AppHandle, request: Request) -> Value {
     let state = app.state::<BridgeState>();
     if request.method == "status" {
-        return json!({"ok": true, "result": {"app": "nhip", "protocol": 1, "identifier": app.config().identifier, "ready": state.ready.load(Ordering::SeqCst)}});
+        return json!({"ok": true, "result": {"app": "cadence", "protocol": 1, "identifier": app.config().identifier, "ready": state.ready.load(Ordering::SeqCst)}});
     }
     if app.get_webview_window(crate::MAIN).is_none() {
         state.ready.store(false, Ordering::SeqCst);

@@ -432,7 +432,7 @@
     }
     groupDialog.close();
   });
-  window.NhipAgentAdapters = { ...window.NhipAgentAdapters, notes: {
+  window.CadenceAgentAdapters = { ...window.CadenceAgentAdapters, notes: {
     read() {
       if (loadFailed) throw Object.assign(new Error('Notes storage could not be loaded.'), { code: 'storage_error' });
       const raw = localStorage.getItem('ocean_notes');

@@ -280,8 +280,10 @@ fn overview_ledger_savings_scope_no_fake_history_or_full_coverage() {
 
 #[test]
 fn migration_v2_backup_reopen_and_goal_receipt_are_consistent() {
-    let path =
-        std::env::temp_dir().join(format!("nhip-f3-{}.sqlite3", storage::new_epoch().unwrap()));
+    let path = std::env::temp_dir().join(format!(
+        "cadence-f3-{}.sqlite3",
+        storage::new_epoch().unwrap()
+    ));
     let epoch = storage::new_epoch().unwrap();
     {
         let mut c = rusqlite::Connection::open(&path).unwrap();
@@ -385,7 +387,7 @@ fn migration_v2_backup_reopen_and_goal_receipt_are_consistent() {
 
 #[test]
 fn export_f3_ui_fixture_when_requested() {
-    let Ok(path) = std::env::var("NHIP_F3_FIXTURE_FILE") else {
+    let Ok(path) = std::env::var("CADENCE_F3_FIXTURE_FILE") else {
         return;
     };
     let s = service();
